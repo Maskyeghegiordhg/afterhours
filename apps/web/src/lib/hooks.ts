@@ -7,6 +7,11 @@ export function useSession<T>(s: Session, select: (st: SessionState) => T): T {
   return useSyncExternalStore(s.subscribe, () => select(s.getState()), () => select(s.getState()));
 }
 
+/** One participant's live audio level (0..1), updated ~8×/s without re-rendering the room. */
+export function useLevel(s: Session, id: string): number {
+  return useSyncExternalStore(s.subscribeLevels, () => s.levels[id] ?? 0, () => 0);
+}
+
 export function usePrefs(): Prefs {
   return useSyncExternalStore(subscribePrefs, getPrefs, () => DEFAULT_PREFS);
 }

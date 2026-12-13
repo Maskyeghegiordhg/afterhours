@@ -223,7 +223,7 @@ export function RoomView({ session }: { session: Session }) {
                     ) : (
                       stageTile && (
                         <div className="relative size-full">
-                          <VideoTile tile={stageTile} speaking={false} level={0} version={s.streamsVersion} pinned={!!pinned} onPin={() => setPinned(pinned ? null : stageTile.key)} link={s.links[stageTile.peer.id]} />
+                          <VideoTile tile={stageTile} speaking={false} session={session} version={s.streamsVersion} pinned={!!pinned} onPin={() => setPinned(pinned ? null : stageTile.key)} link={s.links[stageTile.peer.id]} />
                           {stageTile.self && s.screen?.fromFile && <FileStreamControls stream={s.screen.stream} />}
                           <button onClick={toggleZoom} className="mat-thin absolute bottom-3 right-3 grid size-9 place-items-center rounded-xl" aria-label={zoom ? "Exit zoom" : "Zoom: full screen with chat"}>
                             <Icon name={zoom ? "shrink" : "expand"} size={17} />
@@ -249,7 +249,7 @@ export function RoomView({ session }: { session: Session }) {
                     <AnimatePresence mode="popLayout">
                       {sideTiles.map((t) => (
                         <div key={t.key} className={layout === "lounge" || isMobile ? "aspect-video h-full shrink-0" : "aspect-video w-full shrink-0"}>
-                          <VideoTile tile={t} compact={compactTiles} speaking={!!s.speaking[t.peer.id] && t.kind === "camera"} level={s.levels[t.peer.id] ?? 0} version={s.streamsVersion} onPin={() => setPinned(t.key)} link={s.links[t.peer.id]} />
+                          <VideoTile tile={t} compact={compactTiles} speaking={!!s.speaking[t.peer.id] && t.kind === "camera"} session={session} version={s.streamsVersion} onPin={() => setPinned(t.key)} link={s.links[t.peer.id]} />
                         </div>
                       ))}
                     </AnimatePresence>
@@ -371,7 +371,6 @@ function FaceGrid({ tiles, session, pinned, setPinned, hasPlayer, openQueue }: {
   openQueue: () => void;
 }) {
   const speaking = useSession(session, (s) => s.speaking);
-  const levels = useSession(session, (s) => s.levels);
   const links = useSession(session, (s) => s.links);
   const version = useSession(session, (s) => s.streamsVersion);
   const n = tiles.length + (hasPlayer ? 1 : 0);
@@ -388,7 +387,7 @@ function FaceGrid({ tiles, session, pinned, setPinned, hasPlayer, openQueue }: {
           )}
           {tiles.map((t) => (
             <div key={t.key} className={`mx-auto aspect-video w-full ${alone ? "max-w-3xl" : ""}`}>
-              <VideoTile tile={t} speaking={!!speaking[t.peer.id] && t.kind === "camera"} level={levels[t.peer.id] ?? 0} version={version} onPin={() => setPinned(pinned === t.key ? null : t.key)} pinned={pinned === t.key} link={links[t.peer.id]} />
+              <VideoTile tile={t} speaking={!!speaking[t.peer.id] && t.kind === "camera"} session={session} version={version} onPin={() => setPinned(pinned === t.key ? null : t.key)} pinned={pinned === t.key} link={links[t.peer.id]} />
             </div>
           ))}
         </AnimatePresence>

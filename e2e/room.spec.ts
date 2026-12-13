@@ -72,6 +72,18 @@ test("two friends: join, see each other, chat, watch a file in sync, leave", asy
   await expectRemoteVideo(b);
   await expect(a.getByText("Ben", { exact: true }).first()).toBeVisible();
 
+  // Voice: Ben's (fake, beeping) mic is heard by Ana, measured from the RTP receiver, and lights his tile.
+  await expect
+    .poll(() => a.evaluate(() => Math.max(0, ...Object.values((window as any).__ahSession.mesh.remoteAudioLevels() as Record<string, number>))), { timeout: 15_000 })
+    .toBeGreaterThan(0.01);
+  await expect.poll(() => a.evaluate(() => Object.keys((window as any).__ahSession.state.speaking).length), { timeout: 10_000 }).toBeGreaterThan(0);
+  // Outgoing voice is marked high priority on the wire.
+  const prio = await b.evaluate(() => {
+    const link = [...(window as any).__ahSession.mesh.links.values()][0];
+    return link.senders.get("mic").getParameters().encodings[0]?.networkPriority ?? link.senders.get("mic").getParameters().encodings[0]?.priority;
+  });
+  expect(prio).toBe("high");
+
   // --- Chat
   await b.getByTestId("chat").click();
   await b.getByTestId("chat-input").fill("hello from Ben");

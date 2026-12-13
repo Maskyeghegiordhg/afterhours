@@ -3,7 +3,8 @@ import { memo, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import type { PeerInfo } from "@afterhours/protocol";
 import { Icon } from "../Icon";
-import { hueFor, initials, useMediaStream, usePrefs } from "@/lib/hooks";
+import { hueFor, initials, useLevel, useMediaStream, usePrefs } from "@/lib/hooks";
+import type { Session } from "@/lib/session";
 
 export interface TileModel {
   key: string;
@@ -17,7 +18,7 @@ export interface TileModel {
 export const VideoTile = memo(function VideoTile({
   tile,
   speaking,
-  level,
+  session,
   compact,
   pinned,
   onPin,
@@ -26,7 +27,7 @@ export const VideoTile = memo(function VideoTile({
 }: {
   tile: TileModel;
   speaking: boolean;
-  level: number;
+  session: Session;
   compact?: boolean;
   pinned?: boolean;
   onPin?: () => void;
@@ -34,6 +35,7 @@ export const VideoTile = memo(function VideoTile({
   link?: RTCPeerConnectionState;
 }) {
   const prefs = usePrefs();
+  const level = useLevel(session, tile.peer.id);
   const ref = useMediaStream<HTMLVideoElement>(tile.hasVideo ? tile.stream : null, version);
   const hue = hueFor(tile.peer.id);
   const mirror = tile.self && tile.kind === "camera" && prefs.mirror;

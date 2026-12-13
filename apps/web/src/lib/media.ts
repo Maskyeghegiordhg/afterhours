@@ -31,10 +31,10 @@ export function capabilities() {
 /* ------------------------------------------------------------------ */
 
 export const AUDIO_PROFILES: Record<AudioProfile, { label: string; hint: string; bitrate: number }> = {
-  natural: { label: "Natural voice", hint: "Balanced processing for everyday talk", bitrate: 48_000 },
-  strong: { label: "Strong noise suppression", hint: "Fans, keyboards, busy rooms", bitrate: 40_000 },
+  natural: { label: "Natural voice", hint: "Balanced processing for everyday talk", bitrate: 64_000 },
+  strong: { label: "Strong noise suppression", hint: "Fans, keyboards, busy rooms", bitrate: 48_000 },
   music: { label: "Music mode", hint: "No processing. Use headphones", bitrate: 128_000 },
-  low: { label: "Low bandwidth", hint: "Mobile data or weak Wi-Fi", bitrate: 20_000 },
+  low: { label: "Low bandwidth", hint: "Mobile data or weak Wi-Fi", bitrate: 24_000 },
   studio: { label: "Studio", hint: "Raw signal from a good mic, at a high bitrate", bitrate: 192_000 },
 };
 
@@ -46,9 +46,13 @@ export function audioConstraints(profile: AudioProfile, deviceId?: string): Medi
     echoCancellation: processed,
     noiseSuppression: processed,
     autoGainControl: processed,
-    channelCount: { ideal: profile === "music" || profile === "studio" ? 2 : 1 },
-    sampleRate: { ideal: 48_000 },
   };
+  // Safari (and every iOS browser) degrades capture when asked for a specific
+  // channel count or sample rate, so only request those elsewhere.
+  if (!capabilities().isSafari && !capabilities().isIOS) {
+    c.channelCount = { ideal: profile === "music" || profile === "studio" ? 2 : 1 };
+    c.sampleRate = { ideal: 48_000 };
+  }
   if (profile === "strong" && supported.voiceIsolation) c.voiceIsolation = true;
   return c;
 }
@@ -143,6 +147,18 @@ export function audioContext() {
   if (!ctx) ctx = new AudioContext({ latencyHint: "interactive" });
   if (ctx.state === "suspended") ctx.resume().catch(() => {});
   return ctx;
+}
+
+/** Linear amplitude (0..1, as WebRTC reports audioLevel) to the 0..1 meter scale used in the UI. */
+export function amplitudeToMeter(a: number) {
+  const db = 20 * Math.log10(a + 1e-8);
+  return Math.max(0, Math.min(1, (db + 60) / 50));
+}
+
+/** Release the shared AudioContext (used after the lobby mic test on Safari/iOS). */
+export function closeAudioContext() {
+  ctx?.close().catch(() => {});
+  ctx = null;
 }
 
 export class LevelMeter {

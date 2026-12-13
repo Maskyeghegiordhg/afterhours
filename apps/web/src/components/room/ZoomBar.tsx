@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { Icon } from "../Icon";
-import { hueFor, initials, useSession } from "@/lib/hooks";
+import { hueFor, initials, useLevel, useSession } from "@/lib/hooks";
 import type { Session } from "@/lib/session";
 
 const QUICK = ["❤️", "😂", "🔥", "👏"] as const;
@@ -15,7 +15,7 @@ const QUICK = ["❤️", "😂", "🔥", "👏"] as const;
 export function ZoomBar({ session, chatOpen, toggleChat, exit }: { session: Session; chatOpen: boolean; toggleChat: () => void; exit: () => void }) {
   const mic = useSession(session, (s) => s.mic);
   const deafened = useSession(session, (s) => s.deafened);
-  const level = useSession(session, (s) => s.levels[s.selfId] ?? 0);
+  const level = useLevel(session, useSession(session, (s) => s.selfId));
   const unread = useSession(session, (s) => s.unread);
   const peers = useSession(session, (s) => s.peers);
   const speaking = useSession(session, (s) => s.speaking);

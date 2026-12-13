@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ReactionEmojis } from "@afterhours/protocol";
 import { Icon, type IconName } from "../Icon";
-import { usePrefs, useSession } from "@/lib/hooks";
+import { useLevel, usePrefs, useSession } from "@/lib/hooks";
 import { capabilities, SCREEN_PRESETS, SHARE_MODES, type ScreenPreset, type ShareMode } from "@/lib/media";
 import type { Session } from "@/lib/session";
 
@@ -88,7 +88,8 @@ export function Dock({ session, panel, setPanel, openSettings, compact }: {
   const cam = useSession(session, (s) => s.cam);
   const deafened = useSession(session, (s) => s.deafened);
   const screen = useSession(session, (s) => s.screen);
-  const level = useSession(session, (s) => s.levels[s.selfId] ?? 0);
+  const selfId = useSession(session, (s) => s.selfId);
+  const level = useLevel(session, selfId);
   const unread = useSession(session, (s) => s.unread);
   const waiting = useSession(session, (s) => (s.isHost ? s.waitingList.length : 0));
   const prefs = usePrefs();

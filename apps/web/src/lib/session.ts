@@ -6,6 +6,8 @@ import { SignalClient, type SignalStatus } from "./signal";
 import {
   AUDIO_PROFILES,
   LevelMeter,
+  amplitudeToMeter,
+  capabilities,
   audioConstraints,
   effectivePreset,
   getScreen,
@@ -53,7 +55,6 @@ export interface SessionState {
   screen: { stream: MediaStream; preset: ScreenPreset; mode: ShareMode; fromFile?: boolean } | null;
   camStream: MediaStream | null;
   speaking: Record<string, boolean>;
-  levels: Record<string, number>;
   reactions: Reaction[];
   toasts: Toast[];
   stats: Record<string, LinkStats>;
@@ -82,7 +83,6 @@ const initial = (): SessionState => ({
   screen: null,
   camStream: null,
   speaking: {},
-  levels: {},
   reactions: [],
   toasts: [],
   stats: {},
@@ -108,8 +108,18 @@ export class Session {
   readonly signal: SignalClient;
   readonly mesh: Mesh;
   private resumeToken?: string;
-  private meters = new Map<string, LevelMeter>();
+  /** Only used for our own mic before anyone else is connected, and never on Safari/iOS. */
+  private selfMeter: LevelMeter | null = null;
+  private selfLevel = 0;
+  /** Audio levels live outside the main state so they don't re-render the whole room 10×/s. */
+  levels: Record<string, number> = {};
+  private levelListeners = new Set<() => void>();
+  subscribeLevels = (fn: () => void) => {
+    this.levelListeners.add(fn);
+    return () => this.levelListeners.delete(fn);
+  };
   private meterTimer?: ReturnType<typeof setInterval>;
+  private selfLevelTimer?: ReturnType<typeof setInterval>;
   private statsTimer?: ReturnType<typeof setInterval>;
   private speakingHold = new Map<string, number>();
   private camStream = new MediaStream();
@@ -140,13 +150,11 @@ export class Session {
         this.debug.push(`track ${peerId} ${stream.id} ${stream.getTracks().length}`);
         const remote = { ...this.state.remote, [peerId]: { ...this.state.remote[peerId], [stream.id]: stream } };
         this.set({ remote, streamsVersion: this.state.streamsVersion + 1 });
-        if (stream.getAudioTracks().length) this.meter(`${peerId}:${stream.id}`, stream);
       },
       onRemoveStream: (peerId, streamId) => {
         this.debug.push(`remove ${peerId} ${streamId}`);
         const mine = { ...this.state.remote[peerId] };
         delete mine[streamId];
-        this.unmeter(`${peerId}:${streamId}`);
         this.set({ remote: { ...this.state.remote, [peerId]: mine }, streamsVersion: this.state.streamsVersion + 1 });
       },
       onPeerReset: (peerId) => (this.debug.push(`reset ${peerId}`), this.dropRemote(peerId)),
@@ -185,14 +193,19 @@ export class Session {
     if (this.micTrack) {
       this.camStream.addTrack(this.micTrack);
       this.micTrack.enabled = this.opts.micOn && !getPrefs().pushToTalk;
-      this.meter("self", new MediaStream([this.micTrack]));
+      this.meterSelf();
     }
     if (this.camTrack && this.opts.camOn) this.camStream.addTrack(this.camTrack);
     else this.camTrack?.stop();
     this.set({ mic: !!this.micTrack && this.opts.micOn, cam: !!this.camTrack && this.opts.camOn, camStream: this.camStream });
     this.publishCamStream();
 
-    this.meterTimer = setInterval(() => this.tickMeters(), 100);
+    this.meterTimer = setInterval(() => this.tickMeters(), 120);
+    this.selfLevelTimer = setInterval(async () => {
+      const l = await this.mesh.localAudioLevel();
+      if (l !== null) this.selfLevel = amplitudeToMeter(l);
+      else this.selfLevel = this.selfMeter ? this.selfMeter.level() : 0;
+    }, 200);
     this.statsTimer = setInterval(async () => {
       // keep diagnostic logs bounded
       if (this.debug.length > 100) this.debug.splice(0, this.debug.length - 100);
@@ -220,6 +233,7 @@ export class Session {
   /** Release every device and connection. */
   destroy() {
     clearInterval(this.meterTimer);
+    clearInterval(this.selfLevelTimer);
     clearInterval(this.statsTimer);
     this.signal.close();
     this.mesh.close();
@@ -227,7 +241,8 @@ export class Session {
     this.micTrack?.stop();
     this.camTrack?.stop();
     stopStream(this.state.screen?.stream);
-    for (const id of [...this.meters.keys()]) this.unmeter(id);
+    this.selfMeter?.dispose();
+    this.selfMeter = null;
     window.removeEventListener("pagehide", this.leave);
   }
 
@@ -353,7 +368,6 @@ export class Session {
   private dropRemote(peerId: string) {
     this.debug.push(`drop ${peerId}`);
     const remote = { ...this.state.remote };
-    for (const sid of Object.keys(remote[peerId] ?? {})) this.unmeter(`${peerId}:${sid}`);
     delete remote[peerId];
     this.set({ remote, streamsVersion: this.state.streamsVersion + 1 });
   }
@@ -385,7 +399,7 @@ export class Session {
         const s = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints(getPrefs().audioProfile, getPrefs().micId) });
         this.micTrack = s.getAudioTracks()[0]!;
         this.camStream.addTrack(this.micTrack);
-        this.meter("self", new MediaStream([this.micTrack]));
+        this.meterSelf();
         this.set({ mic: true });
         this.publishCamStream();
         this.announceMedia();
@@ -470,7 +484,7 @@ export class Session {
     }
     this.micTrack = track;
     this.camStream.addTrack(track);
-    this.meter("self", new MediaStream([track]));
+    this.meterSelf();
     this.publishCamStream();
   }
 
@@ -539,33 +553,36 @@ export class Session {
 
   /* ---------------- audio meters ---------------- */
 
-  private meter(id: string, stream: MediaStream) {
-    this.unmeter(id);
+  /**
+   * Local meter via Web Audio only where it's safe (not Safari/iOS, where tapping the
+   * live mic with an AudioContext can make the transmitted voice robotic).
+   * Once connected we read our level from WebRTC stats instead.
+   */
+  private meterSelf() {
+    this.selfMeter?.dispose();
+    this.selfMeter = null;
+    const c = capabilities();
+    if (!this.micTrack || c.isSafari || c.isIOS) return;
     try {
-      this.meters.set(id, new LevelMeter(stream));
+      this.selfMeter = new LevelMeter(new MediaStream([this.micTrack]));
     } catch {
       /* AudioContext unavailable */
     }
   }
-  private unmeter(id: string) {
-    this.meters.get(id)?.dispose();
-    this.meters.delete(id);
-  }
+
   private tickMeters() {
     const now = performance.now();
     const levels: Record<string, number> = {};
-    let changed = false;
+    for (const [pid, a] of Object.entries(this.mesh.remoteAudioLevels())) levels[pid] = amplitudeToMeter(a);
+    if (this.state.selfId) levels[this.state.selfId] = this.state.mic ? this.selfLevel : 0;
+    for (const [pid, l] of Object.entries(levels)) if (l > 0.28) this.speakingHold.set(pid, now);
     const speaking: Record<string, boolean> = {};
-    for (const [key, m] of this.meters) {
-      const pid = key === "self" ? this.state.selfId : key.split(":")[0]!;
-      if (key === "self" && !this.state.mic) continue;
-      const l = m.level();
-      levels[pid] = Math.max(levels[pid] ?? 0, l);
-      if (l > 0.28) this.speakingHold.set(pid, now);
-    }
     for (const [pid, at] of this.speakingHold) if (now - at < 450) speaking[pid] = true;
+    let changed = false;
     for (const k of new Set([...Object.keys(speaking), ...Object.keys(this.state.speaking)])) if (!!speaking[k] !== !!this.state.speaking[k]) changed = true;
-    this.set(changed ? { levels, speaking } : { levels });
+    if (changed) this.set({ speaking });
+    this.levels = levels;
+    this.levelListeners.forEach((l) => l());
   }
 
   /* ---------------- chat, reactions ---------------- */

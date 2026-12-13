@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import type { RoomPreview } from "@afterhours/protocol";
 import { Icon, Logo } from "../Icon";
-import { audioConstraints, capabilities, LevelMeter, stopStream } from "@/lib/media";
+import { audioConstraints, capabilities, closeAudioContext, LevelMeter, stopStream } from "@/lib/media";
 import { getPrefs, setPrefs } from "@/lib/prefs";
 import { usePrefs } from "@/lib/hooks";
 import type { JoinOptions } from "@/lib/session";
@@ -87,6 +87,8 @@ export function Lobby({ preview, onJoin, error }: { preview: RoomPreview; onJoin
     const n = name.trim() || "Guest";
     setPrefs({ name: n });
     handedOff.current = true;
+    // On Safari/iOS, don't leave Web Audio attached to the mic once the call starts.
+    if (caps.isSafari || caps.isIOS) closeAudioContext();
     onJoin({ name: n, password: password || undefined, micTrack: mic, camTrack: cam, micOn: !!mic, camOn: !!cam });
   }
 

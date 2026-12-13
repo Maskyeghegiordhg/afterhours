@@ -185,7 +185,12 @@ class Link {
     const tr = this.pc.addTransceiver(local.track, {
       direction: "sendrecv",
       streams: [local.stream],
-      sendEncodings: [{ maxBitrate: local.maxBitrate, maxFramerate: local.maxFramerate }],
+      sendEncodings: [
+        local.track.kind === "audio"
+          ? // Voice wins over video when the connection is tight.
+            ({ maxBitrate: local.maxBitrate, priority: "high", networkPriority: "high" } as RTCRtpEncodingParameters)
+          : { maxBitrate: local.maxBitrate, maxFramerate: local.maxFramerate },
+      ],
     });
     if (local.codecOrder && local.track.kind === "video" && "setCodecPreferences" in tr) {
       const caps = RTCRtpReceiver.getCapabilities("video")?.codecs ?? [];
@@ -364,6 +369,39 @@ export class Mesh {
   remove(peerId: string) {
     this.links.get(peerId)?.close();
     this.links.delete(peerId);
+  }
+
+  /**
+   * Remote speaking levels straight from the RTP receivers (0..1 linear amplitude).
+   * No Web Audio involved, so nothing touches the microphone pipeline.
+   */
+  remoteAudioLevels(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [id, link] of this.links) {
+      let max = 0;
+      for (const r of link.pc.getReceivers()) {
+        if (r.track?.kind !== "audio" || typeof r.getSynchronizationSources !== "function") continue;
+        for (const src of r.getSynchronizationSources()) if (typeof src.audioLevel === "number") max = Math.max(max, src.audioLevel);
+      }
+      out[id] = max;
+    }
+    return out;
+  }
+
+  /** Our own outgoing mic level from the sender's media-source stats, or null if no connection yet. */
+  async localAudioLevel(): Promise<number | null> {
+    const link = [...this.links.values()].find((l) => l.senders.has("mic"));
+    if (!link) return null;
+    try {
+      const report = await link.pc.getStats(link.senders.get("mic")!.track ?? undefined);
+      let level: number | null = null;
+      report.forEach((s: any) => {
+        if (s.type === "media-source" && s.kind === "audio" && typeof s.audioLevel === "number") level = s.audioLevel;
+      });
+      return level;
+    } catch {
+      return null;
+    }
   }
 
   async stats() {
