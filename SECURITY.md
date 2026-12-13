@@ -20,5 +20,5 @@ Please report vulnerabilities privately through GitHub's **Security → Report a
 - Rate limits per connection, per IP and on room creation.
 - Origin allowlist for HTTP and WebSocket.
 - TURN credentials are ephemeral (HMAC) and only issued to admitted participants.
-- Strict Content-Security-Policy, HSTS, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, and a Permissions-Policy that limits camera and microphone to this site.
+- Strict Content-Security-Policy, HSTS, `frame-ancestors 'none'`, `Referrer-Policy: strict-origin-when-cross-origin` (YouTube embeds need the origin), and a Permissions-Policy that limits camera and microphone to this site.
 - Dependency updates by Dependabot; `npm audit` in CI.

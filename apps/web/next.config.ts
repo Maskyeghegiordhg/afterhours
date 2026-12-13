@@ -31,7 +31,8 @@ const config: NextConfig = {
         source: "/:path*",
         headers: [
           { key: "Content-Security-Policy", value: csp },
-          { key: "Referrer-Policy", value: "no-referrer" },
+          // YouTube embeds fail with Error 153 when no referrer is sent; this sends only the site origin cross-site.
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Permissions-Policy", value: "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), picture-in-picture=(self)" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
