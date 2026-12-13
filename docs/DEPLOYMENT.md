@@ -1,5 +1,23 @@
 # Deployment
 
+## Free setup (no VPS, no card on Vercel or Render)
+
+| Part | Where | Free limit |
+|---|---|---|
+| Website | Vercel (Hobby) | Plenty for a friend group |
+| Room server | Render free web service (`render.yaml`) | Sleeps after 15 min with nobody connected; ~1 min to wake |
+| Relay for strict networks | Cloudflare Realtime TURN | 1,000 GB/month |
+
+1. Push the repo to GitHub.
+2. **Render:** New → Blueprint → pick the repo. When asked, set `ALLOWED_ORIGINS` (fill it in after step 3) and the two Cloudflare values (step 4). Note the `https://….onrender.com` address.
+3. **Vercel:** New Project → the repo → Root Directory `apps/web` → env `NEXT_PUBLIC_SIGNAL_URL` = the Render address → Deploy. Put the Vercel address into `ALLOWED_ORIGINS` on Render.
+4. **Cloudflare (optional but recommended):** Cloudflare dashboard → Realtime → TURN Server → Create. Copy the key ID into `CF_TURN_KEY_ID` and the API token into `CF_TURN_KEY_TOKEN` on Render.
+5. Open `https://<render-address>/health`. It should show `"ok":true`, plus `"turn":true` if step 4 is done.
+
+Before a watch session, open the site about a minute early so Render can wake up. While anyone is in a room it stays awake.
+
+## Self-hosted setup (VPS)
+
 Total cost for a friend group: **€0–5 a month**. Vercel's free tier hosts the web app; one small VPS runs the signalling server and the TURN relay.
 
 ## 1. Signalling and TURN server (VPS)

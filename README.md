@@ -65,7 +65,7 @@ npm run build && npm run test:e2e   # multi-browser WebRTC tests with fake devic
 1. **Frontend → Vercel.** Import the repo, set the root directory to `apps/web`, and set `NEXT_PUBLIC_SIGNAL_URL=https://signal.yourdomain`.
 2. **Signalling and TURN → any small VPS.** Run `deploy/docker-compose.yml` behind Caddy or nginx for TLS. Set `ALLOWED_ORIGINS` to your Vercel URL.
 
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the step-by-step version, including the expected monthly cost (usually €0–5).
+**Completely free option:** Vercel for the website, Render's free plan for the room server (`render.yaml` included) and Cloudflare's free TURN relay. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has both setups step by step.
 
 ## Privacy and security
 

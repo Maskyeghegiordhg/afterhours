@@ -24,6 +24,9 @@ const STUN_URLS = (env.STUN_URLS ?? "stun:stun.l.google.com:19302,stun:stun.clou
 const TURN_URLS = (env.TURN_URLS ?? "").split(",").filter(Boolean);
 const TURN_SECRET = env.TURN_SECRET ?? "";
 const YT_KEY = env.YOUTUBE_API_KEY ?? "";
+// Cloudflare Realtime TURN (free tier: 1,000 GB/month). Alternative to running coturn.
+const CF_TURN_KEY_ID = env.CF_TURN_KEY_ID ?? "";
+const CF_TURN_KEY_TOKEN = env.CF_TURN_KEY_TOKEN ?? "";
 const TEMP_ROOM_IDLE_MS = 15 * 60_000;
 const PERSISTENT_ROOM_IDLE_MS = 30 * 24 * 60 * 60_000;
 
@@ -110,7 +113,7 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
   const ip = clientIp(req);
   if (!httpLimiter.take(ip)) return json(res, 429, { error: "rate_limited" });
 
-  if (url.pathname === "/health") return json(res, 200, { ok: true, rooms: rooms.size, ytSearch: !!YT_KEY, turn: TURN_URLS.length > 0 });
+  if (url.pathname === "/health") return json(res, 200, { ok: true, rooms: rooms.size, ytSearch: !!YT_KEY, turn: (TURN_URLS.length > 0 && !!TURN_SECRET) || (!!CF_TURN_KEY_ID && !!CF_TURN_KEY_TOKEN) });
 
   if (url.pathname === "/rooms" && req.method === "POST") {
     if (!createLimiter.take(ip)) return json(res, 429, { error: "rate_limited" });
@@ -138,6 +141,10 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
     if (!tok || !rooms.get(tok.room)?.members.has(tok.peer)) return json(res, 403, { error: "forbidden" });
     const iceServers: RTCIceServerLike[] = STUN_URLS.length ? [{ urls: STUN_URLS }] : [];
     if (TURN_URLS.length && TURN_SECRET) iceServers.push({ urls: TURN_URLS, ...turnCredentials(TURN_SECRET, tok.peer, 6 * 3600) });
+    else if (CF_TURN_KEY_ID && CF_TURN_KEY_TOKEN) {
+      const cf = await cloudflareIce();
+      if (cf) iceServers.push(...cf);
+    }
     return json(res, 200, { iceServers });
   }
 
@@ -194,6 +201,31 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse) {
 }
 
 type RTCIceServerLike = { urls: string[]; username?: string; credential?: string };
+
+/** Short-lived Cloudflare TURN credentials, cached so a room full of joins makes one API call. */
+let cfCache: { servers: RTCIceServerLike[]; until: number } | null = null;
+async function cloudflareIce(): Promise<RTCIceServerLike[] | null> {
+  if (cfCache && cfCache.until > Date.now()) return cfCache.servers;
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(CF_TURN_KEY_ID)}/credentials/generate-ice-servers`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${CF_TURN_KEY_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ttl: 8 * 3600 }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!r.ok) throw new Error(`cloudflare turn ${r.status}`);
+    const { iceServers } = (await r.json()) as { iceServers: { urls: string | string[]; username?: string; credential?: string }[] };
+    // Only the TURN entries; STUN is configured separately. Credentials live 8h; reuse for 2h.
+    const servers = iceServers
+      .filter((s) => s.username)
+      .map((s) => ({ urls: Array.isArray(s.urls) ? s.urls : [s.urls], username: s.username, credential: s.credential }));
+    cfCache = { servers, until: Date.now() + 2 * 3600_000 };
+    return servers;
+  } catch (e) {
+    console.warn("[afterhours] could not get Cloudflare TURN credentials:", (e as Error).message);
+    return null;
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* WebSocket signalling                                                */

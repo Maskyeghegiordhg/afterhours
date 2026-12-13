@@ -1,0 +1,23 @@
+# Render Blueprint: deploys the AfterHours signalling server on Render's free plan.
+# Render dashboard -> New -> Blueprint -> pick this repo. Then fill in the variables marked sync: false.
+services:
+  - type: web
+    name: afterhours-signal
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build -w @afterhours/server
+    startCommand: node apps/server/dist/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: AH_SECRET
+        generateValue: true
+      - key: TRUST_PROXY
+        value: "1"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: CF_TURN_KEY_ID
+        sync: false
+      - key: CF_TURN_KEY_TOKEN
+        sync: false
