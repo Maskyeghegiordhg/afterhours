@@ -11,6 +11,10 @@ import { PeoplePanel, QueuePanel, fileStreams } from "./Panels";
 import { Player } from "./Player";
 import { LAYOUTS, Settings } from "./Settings";
 import { RemoteAudio, VideoTile, type TileModel } from "./Tiles";
+import { ZoomBar } from "./ZoomBar";
+
+/** Width of the chat column beside the video in Zoom view (desktop/tablet). */
+const ZOOM_PANEL = 372;
 
 const spring = { type: "spring", stiffness: 300, damping: 34, mass: 0.9 } as const;
 
@@ -22,6 +26,10 @@ export function RoomView({ session }: { session: Session }) {
   const [pinned, setPinned] = useState<string | null>(null);
   const [theatre, setTheatre] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  // Zoom view: the stage fills the whole screen, chat docks beside it, a small bar keeps voice controls handy.
+  const [zoom, setZoom] = useState(false);
+  const zoomRef = useRef(false);
+  const usedRealFullscreen = useRef(false);
   const [volumes, setVolumes] = useState<Record<string, number>>({});
   const [stageVideo, setStageVideo] = useState<HTMLVideoElement | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -64,16 +72,37 @@ export function RoomView({ session }: { session: Session }) {
     if (pinned && !pinnedTile) setPinned(null);
   }, [pinned, pinnedTile]);
 
-  /* ---------- fullscreen + shortcuts ---------- */
-  const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else root.current?.requestFullscreen?.().catch(() => {});
+  /* ---------- zoom view + shortcuts ---------- */
+  const setZoomState = useCallback((on: boolean) => {
+    zoomRef.current = on;
+    setZoom(on);
+    if (on) {
+      // Real browser fullscreen on desktop. On touch devices (iPad/iPhone) we fill the browser window
+      // instead, because the on-screen keyboard is unreliable inside fullscreen and chat must stay typeable.
+      const touch = matchMedia("(pointer: coarse)").matches;
+      const el = root.current as (HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }) | null;
+      if (!touch && el && !document.fullscreenElement) {
+        usedRealFullscreen.current = true;
+        (el.requestFullscreen?.() ?? el.webkitRequestFullscreen?.())?.catch?.(() => (usedRealFullscreen.current = false));
+      }
+      // Chat sits beside the video on wide screens.
+      if (window.innerWidth >= 900) setPanelRaw((p) => p ?? "chat");
+    } else {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      usedRealFullscreen.current = false;
+    }
   }, []);
+  const toggleZoom = useCallback(() => setZoomState(!zoomRef.current), [setZoomState]);
   useEffect(() => {
-    const on = () => setFullscreen(!!document.fullscreenElement);
+    const on = () => {
+      setFullscreen(!!document.fullscreenElement);
+      // Leaving browser fullscreen (Esc, gesture) also leaves Zoom view.
+      if (!document.fullscreenElement && zoomRef.current && usedRealFullscreen.current) setZoomState(false);
+    };
     document.addEventListener("fullscreenchange", on);
     return () => document.removeEventListener("fullscreenchange", on);
-  }, []);
+  }, [setZoomState]);
+  void fullscreen;
 
   useEffect(() => {
     const typing = (e: KeyboardEvent) => !!(e.target as HTMLElement)?.closest("input,textarea,select,[contenteditable]");
@@ -84,7 +113,8 @@ export function RoomView({ session }: { session: Session }) {
       if (k === "m") session.toggleMic();
       if (k === "e") session.toggleCam();
       if (k === "d") session.toggleDeafen();
-      if (k === "f") toggleFullscreen();
+      if (k === "f") toggleZoom();
+      if (e.key === "Escape" && zoomRef.current) setZoomState(false);
       if (k === "t") setPanelRaw((p) => (p === "chat" ? null : "chat"));
     };
     const up = (e: KeyboardEvent) => e.key.toLowerCase() === "v" && session.setPushToTalk(false);
@@ -94,7 +124,7 @@ export function RoomView({ session }: { session: Session }) {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [session, toggleFullscreen]);
+  }, [session, toggleZoom, setZoomState]);
 
   // Lounge opens with chat visible.
   useEffect(() => {
@@ -117,7 +147,7 @@ export function RoomView({ session }: { session: Session }) {
       )}
 
       <AnimatePresence>
-        {!theatre && (
+        {!theatre && !zoom && (
           <motion.header
             initial={{ y: -20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -157,7 +187,7 @@ export function RoomView({ session }: { session: Session }) {
 
       <div className="relative flex min-h-0 flex-1">
         <LayoutGroup>
-          <motion.main layout transition={spring} className={`relative flex min-w-0 flex-1 gap-3 px-3 pb-[92px] sm:px-5 ${layout === "lounge" ? "flex-col" : isMobile ? "flex-col" : "flex-row"}`}>
+          <motion.main layout transition={spring} className={`relative flex min-w-0 flex-1 gap-3 ${zoom ? "" : "px-3 pb-[92px] sm:px-5"} ${layout === "lounge" ? "flex-col" : isMobile ? "flex-col" : "flex-row"}`}>
             {hasStage ? (
               <>
                 <motion.section
@@ -166,22 +196,28 @@ export function RoomView({ session }: { session: Session }) {
                   initial={{ opacity: 0, scale: 0.97 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={spring}
-                  className={`relative min-h-0 min-w-0 flex-1 overflow-visible ${layout === "lounge" ? "mx-auto w-full max-w-5xl" : ""}`}
+                  className={
+                    zoom
+                      ? "fixed inset-y-0 left-0 z-30 bg-black"
+                      : `relative min-h-0 min-w-0 flex-1 overflow-visible ${layout === "lounge" ? "mx-auto w-full max-w-5xl" : ""}`
+                  }
+                  style={zoom ? { right: panel && !isMobile ? ZOOM_PANEL + 12 : 0 } : undefined}
+                  data-testid="stage"
                 >
-                  {ambient && (
+                  {ambient && !zoom && (
                     <div
                       className="ambient-light pointer-events-none absolute -inset-10 -z-10 rounded-[60px] opacity-60 blur-3xl transition-[background-color] duration-[1500ms]"
                       style={{ backgroundColor: ambient }}
                     />
                   )}
-                  <div className="relative size-full overflow-hidden rounded-[22px] bg-black ring-1 ring-white/[0.06]">
+                  <div className={`relative size-full overflow-hidden bg-black ${zoom ? "" : "rounded-[22px] ring-1 ring-white/[0.06]"}`}>
                     {stageIsPlayer ? (
                       <Player
                         session={session}
                         theatre={theatre}
                         onTheatre={() => (setTheatre((t) => !t), setPanelRaw(null))}
-                        fullscreen={fullscreen}
-                        onFullscreen={toggleFullscreen}
+                        fullscreen={zoom}
+                        onFullscreen={toggleZoom}
                         onVideoEl={setStageVideo}
                       />
                     ) : (
@@ -189,8 +225,8 @@ export function RoomView({ session }: { session: Session }) {
                         <div className="relative size-full">
                           <VideoTile tile={stageTile} speaking={false} level={0} version={s.streamsVersion} pinned={!!pinned} onPin={() => setPinned(pinned ? null : stageTile.key)} link={s.links[stageTile.peer.id]} />
                           {stageTile.self && s.screen?.fromFile && <FileStreamControls stream={s.screen.stream} />}
-                          <button onClick={toggleFullscreen} className="mat-thin absolute bottom-3 right-3 grid size-9 place-items-center rounded-xl" aria-label="Fullscreen">
-                            <Icon name={fullscreen ? "shrink" : "expand"} size={17} />
+                          <button onClick={toggleZoom} className="mat-thin absolute bottom-3 right-3 grid size-9 place-items-center rounded-xl" aria-label={zoom ? "Exit zoom" : "Zoom: full screen with chat"}>
+                            <Icon name={zoom ? "shrink" : "expand"} size={17} />
                           </button>
                           <StreamQuality session={session} tile={stageTile} />
                         </div>
@@ -200,7 +236,7 @@ export function RoomView({ session }: { session: Session }) {
                   </div>
                 </motion.section>
 
-                {!theatre && (
+                {!theatre && !zoom && (
                   <motion.aside
                     layout
                     transition={spring}
@@ -226,7 +262,9 @@ export function RoomView({ session }: { session: Session }) {
           </motion.main>
         </LayoutGroup>
 
-        <AnimatePresence>
+        {/* In Zoom view the chat column appears/disappears instantly (an exit animation there could stall). */}
+        {zoom && !isMobile ? (
+          <>
           {panel && (
             <motion.aside
               key="panel"
@@ -236,9 +274,13 @@ export function RoomView({ session }: { session: Session }) {
               transition={spring}
               className={
                 isMobile
-                  ? "mat-thick fixed inset-x-0 bottom-0 z-30 flex h-[72dvh] flex-col rounded-t-[26px] pt-3 safe-b"
-                  : "mat-regular relative z-10 mb-[92px] mr-3 flex w-[340px] shrink-0 flex-col rounded-[22px] pt-3 sm:mr-5 xl:w-[380px]"
+                  ? "mat-thick fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] flex-col rounded-t-[26px] pt-3 safe-b"
+                  : zoom
+                    ? "mat-thick fixed bottom-3 right-3 top-3 z-40 flex flex-col rounded-[22px] pt-3"
+                    : "mat-regular relative z-10 mb-[92px] mr-3 flex w-[340px] shrink-0 flex-col rounded-[22px] pt-3 sm:mr-5 xl:w-[380px]"
               }
+              style={zoom && !isMobile ? { width: ZOOM_PANEL } : undefined}
+              data-testid="panel"
             >
               {isMobile && <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />}
               <div className="flex items-center gap-1 px-3 pb-3">
@@ -259,14 +301,58 @@ export function RoomView({ session }: { session: Session }) {
               </div>
             </motion.aside>
           )}
-        </AnimatePresence>
+          </>
+        ) : (
+          <AnimatePresence>
+          {panel && (
+            <motion.aside
+              key="panel"
+              initial={isMobile ? { y: "100%" } : { x: 40, opacity: 0 }}
+              animate={isMobile ? { y: 0 } : { x: 0, opacity: 1 }}
+              exit={isMobile ? { y: "100%" } : { x: 40, opacity: 0 }}
+              transition={spring}
+              className={
+                isMobile
+                  ? "mat-thick fixed inset-x-0 bottom-0 z-40 flex h-[72dvh] flex-col rounded-t-[26px] pt-3 safe-b"
+                  : zoom
+                    ? "mat-thick fixed bottom-3 right-3 top-3 z-40 flex flex-col rounded-[22px] pt-3"
+                    : "mat-regular relative z-10 mb-[92px] mr-3 flex w-[340px] shrink-0 flex-col rounded-[22px] pt-3 sm:mr-5 xl:w-[380px]"
+              }
+              style={zoom && !isMobile ? { width: ZOOM_PANEL } : undefined}
+              data-testid="panel"
+            >
+              {isMobile && <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/20" />}
+              <div className="flex items-center gap-1 px-3 pb-3">
+                {(["chat", "queue", "people"] as const).map((p) => (
+                  <button key={p} onClick={() => setPanel(p)} className={`relative rounded-lg px-3 py-1.5 text-label capitalize transition ${panel === p ? "text-fg" : "text-fg-3 hover:text-fg-2"}`}>
+                    {panel === p && <motion.span layoutId="tab" className="absolute inset-0 rounded-lg bg-white/10" transition={spring} />}
+                    <span className="relative">{p === "queue" ? "Watch" : p}</span>
+                  </button>
+                ))}
+                <button onClick={() => setPanel(null)} className="ml-auto grid size-8 place-items-center rounded-lg text-fg-3 hover:bg-white/5 hover:text-fg" aria-label="Close panel">
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1">
+                {panel === "chat" && <Chat session={session} />}
+                {panel === "queue" && <QueuePanel session={session} />}
+                {panel === "people" && <PeoplePanel session={session} volumes={volumes} setVolume={(id, v) => setVolumes((x) => ({ ...x, [id]: v }))} inviteUrl={inviteUrl} />}
+              </div>
+            </motion.aside>
+          )}
+          </AnimatePresence>
+        )}
       </div>
 
-      <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-2 safe-b transition-opacity ${theatre ? "opacity-0 hover:opacity-100" : ""}`}>
-        <div className="pointer-events-auto">
-          <Dock session={session} panel={panel} setPanel={setPanel} openSettings={() => setSettingsOpen(true)} compact={isMobile} />
+      {zoom ? (
+        <ZoomBar session={session} chatOpen={panel === "chat"} toggleChat={() => setPanel(panel === "chat" ? null : "chat")} exit={() => setZoomState(false)} />
+      ) : (
+        <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-2 safe-b transition-opacity ${theatre ? "opacity-0 hover:opacity-100" : ""}`}>
+          <div className="pointer-events-auto">
+            <Dock session={session} panel={panel} setPanel={setPanel} openSettings={() => setSettingsOpen(true)} compact={isMobile} />
+          </div>
         </div>
-      </div>
+      )}
 
       <Toasts session={session} />
       <AnimatePresence>{settingsOpen && <Settings session={session} onClose={() => setSettingsOpen(false)} />}</AnimatePresence>

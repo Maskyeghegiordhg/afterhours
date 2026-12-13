@@ -473,7 +473,7 @@ function Controls({ session, adapter, pb, serverNow, volume, setVolume, theatre,
               <button onClick={onTheatre} className="hidden size-9 place-items-center rounded-full text-fg-2 transition hover:bg-white/10 hover:text-fg sm:grid" aria-label="Theatre mode">
                 <Icon name={theatre ? "shrink" : "theatre"} size={18} />
               </button>
-              <button onClick={onFullscreen} className="grid size-9 place-items-center rounded-full text-fg-2 transition hover:bg-white/10 hover:text-fg" aria-label="Fullscreen">
+              <button onClick={onFullscreen} className="grid size-9 place-items-center rounded-full text-fg-2 transition hover:bg-white/10 hover:text-fg" aria-label={fullscreen ? "Exit zoom" : "Zoom (F)"} title={fullscreen ? "Exit zoom (Esc)" : "Zoom: full screen with chat (F)"} data-testid="zoom">
                 <Icon name={fullscreen ? "shrink" : "expand"} size={18} />
               </button>
             </div>
