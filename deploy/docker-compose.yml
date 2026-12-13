@@ -1,0 +1,37 @@
+# Signalling server + coturn TURN relay on one small VPS.
+# 1. Copy apps/server/.env.example to deploy/.env and fill it in (AH_SECRET, ALLOWED_ORIGINS, TURN_SECRET, TURN_URLS).
+# 2. Put a TLS reverse proxy (Caddy, nginx) in front of port 8787 so the browser can use wss://.
+# 3. docker compose up -d
+services:
+  signal:
+    build: { context: .., dockerfile: apps/server/Dockerfile }
+    env_file: .env
+    environment:
+      DATA_FILE: /data/rooms.json
+      TRUST_PROXY: "1"
+    volumes: [ "signal-data:/data" ]
+    ports: [ "127.0.0.1:8787:8787" ]
+    restart: unless-stopped
+
+  turn:
+    image: coturn/coturn:4.6
+    network_mode: host
+    restart: unless-stopped
+    command:
+      - -n
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --realm=afterhours
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+      - --no-cli
+      - --no-multicast-peers
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --total-quota=60
+      - --bps-capacity=0
+
+volumes:
+  signal-data:

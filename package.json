@@ -1,0 +1,27 @@
+{
+  "name": "afterhours",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Private watch-together, voice, video and screen-sharing rooms for small groups of friends.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @afterhours/server & npm run dev -w @afterhours/web",
+    "dev:server": "npm run dev -w @afterhours/server",
+    "dev:web": "npm run dev -w @afterhours/web",
+    "build": "npm run build -w @afterhours/server && npm run build -w @afterhours/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test -w @afterhours/server",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
