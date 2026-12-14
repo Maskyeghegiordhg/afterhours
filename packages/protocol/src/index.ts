@@ -127,7 +127,7 @@ export const ClientMsg = z.discriminatedUnion("t", [
     mic: z.boolean(),
     cam: z.boolean(),
     screen: z.boolean(),
-    streams: z.record(z.enum(["camera", "screen"])).refine((r) => Object.keys(r).length <= 6),
+    streams: z.record(z.string(), z.enum(["camera", "screen"])).refine((r) => Object.keys(r).length <= 6),
     browserControl: z.boolean().optional(),
   }),
   /** A friend's click/scroll/typing on a shared browser, relayed only if its owner allowed control. */

@@ -34,6 +34,7 @@ test("one server process: create, join by room code, see each other", async ({ b
   await b.waitForURL(roomUrl.replace(/\/$/, ""));
   await b.getByPlaceholder("How friends see you").fill("Ben");
   await b.getByRole("button", { name: "Turn camera on" }).click();
+  await expect(b.locator("video").first()).toHaveJSProperty("readyState", 4, { timeout: 10_000 });
   await b.getByRole("button", { name: "Join room" }).click();
   await expect(b.getByTestId("dock")).toBeVisible({ timeout: 15_000 });
 
