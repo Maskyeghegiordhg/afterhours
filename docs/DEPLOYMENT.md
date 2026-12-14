@@ -1,5 +1,38 @@
 # Deployment
 
+You only need this to run AfterHours on a server. The Windows app already contains its own server.
+
+## Self-hosting in one process (simplest)
+
+The server package and Docker image run the website **and** the room server together. Friends open your address and everything works, with no separate frontend and no build-time addresses.
+
+**From a release:** download `AfterHours-Server-<version>.zip`, unzip it, then:
+
+```bash
+cp .env.example .env     # optional: set AH_SECRET, PUBLIC_URL, TURN, etc.
+./start.sh               # Windows: start.cmd    (needs Node.js 20+)
+```
+
+**Docker, from the repository:**
+
+```bash
+docker build -f apps/server/Dockerfile -t afterhours .
+docker run -d -p 8787:8787 -v afterhours:/data -e AH_SECRET=$(openssl rand -hex 32) afterhours
+```
+
+**HTTPS.** Browsers only allow cameras and microphones on HTTPS (or `localhost`). Put the server behind a reverse proxy with a certificate and set `TRUST_PROXY=1` and `PUBLIC_URL`. Caddy example:
+
+```
+afterhours.example.com {
+  reverse_proxy localhost:8787
+}
+```
+
+For a home network only, `LAN_HTTPS=1` serves HTTPS on port 8788 with a self-signed certificate (friends see a one-time warning).
+
+**Useful settings** (all optional): `AH_SECRET` (keeps sessions valid across restarts), `PUBLIC_URL` (what invite links use), `ALLOWED_ORIGINS` (extra sites allowed to use this server; same-origin is always allowed), `MAX_ROOM_SIZE`, `DATA_FILE` (persistent rooms), `CF_TURN_KEY_ID`/`CF_TURN_KEY_TOKEN` or `TURN_URLS`/`TURN_SECRET` (relay for strict networks), `YOUTUBE_API_KEY` (search). Every app (Windows, web, iPhone) can point at your server under *Settings → Connection*, or by opening any of its invite links.
+
+
 ## Free setup (no VPS, no card on Vercel or Render)
 
 | Part | Where | Free limit |

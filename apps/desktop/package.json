@@ -1,0 +1,23 @@
+{
+  "name": "@afterhours/desktop",
+  "productName": "AfterHours",
+  "version": "0.2.0",
+  "private": true,
+  "description": "AfterHours desktop app: private rooms to watch, talk and share with friends, with its own built-in room server.",
+  "author": "AfterHours contributors",
+  "license": "MIT",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --publish never",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.0"
+  },
+  "homepage": "https://github.com/Maskyeghegiordhg/afterhours"
+}

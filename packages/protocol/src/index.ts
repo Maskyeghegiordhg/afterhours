@@ -16,6 +16,14 @@ export const LIMITS = {
 const name = z.string().trim().min(1).max(LIMITS.maxNameLength);
 const id = z.string().min(1).max(64);
 
+export const RemoteInput = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("click"), x: z.number().min(0).max(1), y: z.number().min(0).max(1), button: z.enum(["left", "right"]).default("left") }),
+  z.object({ kind: z.literal("scroll"), x: z.number().min(0).max(1), y: z.number().min(0).max(1), dx: z.number().min(-5000).max(5000), dy: z.number().min(-5000).max(5000) }),
+  z.object({ kind: z.literal("key"), key: z.string().min(1).max(24) }),
+  z.object({ kind: z.literal("text"), text: z.string().min(1).max(200) }),
+]);
+export type RemoteInput = z.infer<typeof RemoteInput>;
+
 export const ReactionEmojis = ["❤️", "😂", "😮", "😢", "🔥", "👏", "🎉", "💀"] as const;
 
 /* ---------- Media sources for the shared stage ---------- */
@@ -61,6 +69,10 @@ export type StreamKind = "camera" | "screen";
 export interface PeerInfo {
   id: string;
   name: string;
+  /** Optional emoji avatar chosen in setup. */
+  avatar?: string;
+  /** True while this peer shares a built-in browser that friends may click/scroll/type in. */
+  browserControl?: boolean;
   isHost: boolean;
   mic: boolean;
   cam: boolean;
@@ -72,6 +84,8 @@ export interface PeerInfo {
 
 export interface RoomSettings {
   name: string;
+  /** Short, human-friendly code (e.g. "K7P-2QX"), resolvable on the same server via GET /code/:code. */
+  code: string;
   locked: boolean;
   waitingRoom: boolean;
   hasPassword: boolean;
@@ -101,6 +115,7 @@ export const ClientMsg = z.discriminatedUnion("t", [
     t: z.literal("join"),
     roomId: id,
     name,
+    avatar: z.string().max(16).optional(),
     password: z.string().max(128).optional(),
     hostKey: z.string().max(128).optional(),
     resumeToken: z.string().max(512).optional(),
@@ -113,7 +128,10 @@ export const ClientMsg = z.discriminatedUnion("t", [
     cam: z.boolean(),
     screen: z.boolean(),
     streams: z.record(z.enum(["camera", "screen"])).refine((r) => Object.keys(r).length <= 6),
+    browserControl: z.boolean().optional(),
   }),
+  /** A friend's click/scroll/typing on a shared browser, relayed only if its owner allowed control. */
+  z.object({ t: z.literal("remote-input"), to: id, input: z.lazy(() => RemoteInput) }),
   z.object({ t: z.literal("chat"), text: z.string().trim().min(1).max(LIMITS.maxChatLength), replyTo: id.optional() }),
   z.object({ t: z.literal("chat-edit"), id, text: z.string().trim().min(1).max(LIMITS.maxChatLength) }),
   z.object({ t: z.literal("chat-delete"), id }),
@@ -160,7 +178,8 @@ export type ErrorCode =
   | "rate_limited"
   | "invalid"
   | "forbidden"
-  | "expired";
+  | "expired"
+  | "host_closed";
 
 export type ServerMsg =
   | {
@@ -187,6 +206,7 @@ export type ServerMsg =
   | { t: "chat-update"; message: ChatMessage }
   | { t: "typing"; id: string; typing: boolean }
   | { t: "reaction"; from: string; emoji: string }
+  | { t: "remote-input"; from: string; input: RemoteInput }
   | { t: "playback"; playback: PlaybackState; by?: string; action?: string }
   | { t: "queue"; queue: QueueItem[] };
 
@@ -204,14 +224,38 @@ export type CreateRoomBody = z.input<typeof CreateRoomBody>;
 export interface CreateRoomResponse {
   roomId: string;
   hostKey: string;
+  code: string;
 }
 
 export interface RoomPreview {
   roomId: string;
+  code: string;
   name: string;
   hasPassword: boolean;
   waitingRoom: boolean;
   locked: boolean;
   participants: number;
   maxParticipants: number;
+}
+
+/** Normalise "k7p2qx", "K7P 2QX", "k7p-2qx" → "K7P-2QX". */
+export function normaliseCode(input: string): string | null {
+  const c = input.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(c)) return null;
+  return `${c.slice(0, 3)}-${c.slice(3)}`;
+}
+
+/** Values the room server injects into pages it serves (via /ah-config.js). */
+export interface ServedConfig {
+  /** Absolute URL of the signalling server; empty string means "same origin". */
+  signalUrl: string;
+  /** "desktop" when served by the AfterHours app's embedded server, "server" for a self-hosted server. */
+  mode: "desktop" | "server";
+  /** Addresses friends on the same network can open (https with a self-signed cert). */
+  lanUrls: string[];
+  /** SHA-256 fingerprint of the LAN certificate, shown so people can verify it. */
+  lanFingerprint?: string;
+  /** Public URL when the host is reachable from the internet (tunnel or real domain). */
+  publicUrl?: string;
+  version: string;
 }

@@ -1,0 +1,51 @@
+import { test, expect, type Page } from "@playwright/test";
+
+/** Self-hosted mode: the room server serves the app; no Vercel, no build-time server address. */
+async function join(page: Page, url: string, name: string) {
+  await page.goto(url);
+  await page.getByPlaceholder("How friends see you").fill(name);
+  await page.getByRole("button", { name: "Turn camera on" }).click();
+  await expect(page.locator("video").first()).toHaveJSProperty("readyState", 4, { timeout: 10_000 });
+  await page.getByRole("button", { name: "Join room" }).click();
+  await expect(page.getByTestId("dock")).toBeVisible({ timeout: 15_000 });
+}
+
+test("one server process: create, join by room code, see each other", async ({ browser }) => {
+  const a = await (await browser.newContext()).newPage();
+  const b = await (await browser.newContext()).newPage();
+  await a.goto("/");
+  await expect(a.getByText("Online")).toBeVisible();
+  expect(await a.evaluate(() => (window as any).__AH_CONFIG__?.mode)).toBe("server");
+  await a.getByLabel("Room name").fill("Self-hosted night");
+  await a.getByRole("button", { name: "Create room" }).click();
+  await a.waitForURL(/\/r\//);
+  const roomUrl = a.url();
+  await join(a, roomUrl, "Ana");
+
+  // Room code + reachable link in the invite card
+  await a.getByTestId("people").click();
+  const code = (await a.getByTestId("room-code").textContent())!.trim();
+  expect(code).toMatch(/^[A-Z2-9]{3}-[A-Z2-9]{3}$/);
+
+  // Ben joins by typing the code on the home page
+  await b.goto("/");
+  await b.getByLabel("Invite link").fill(code.toLowerCase().replace("-", " "));
+  await b.getByRole("button", { name: "Join", exact: true }).click();
+  await b.waitForURL(roomUrl.replace(/\/$/, ""));
+  await b.getByPlaceholder("How friends see you").fill("Ben");
+  await b.getByRole("button", { name: "Turn camera on" }).click();
+  await b.getByRole("button", { name: "Join room" }).click();
+  await expect(b.getByTestId("dock")).toBeVisible({ timeout: 15_000 });
+
+  for (const p of [a, b])
+    await expect
+      .poll(() => p.evaluate(() => document.querySelector<HTMLVideoElement>('[data-testid="tile-camera-remote"] video')?.videoWidth ?? 0), { timeout: 20_000 })
+      .toBeGreaterThan(0);
+
+  // /j/CODE short links redirect to the room; unknown codes go home with a notice.
+  const c = await (await browser.newContext()).newPage();
+  await c.goto(`/j/${code}`);
+  await expect(c).toHaveURL(/\/r\//);
+  await c.goto(`/j/ZZZ-ZZZ`);
+  await expect(c.getByText("didn't match a room")).toBeVisible();
+});

@@ -71,7 +71,7 @@ export const VideoTile = memo(function VideoTile({
             className={`grid place-items-center rounded-full font-semibold text-fg ${compact ? "size-11 text-[15px]" : "size-20 text-2xl"}`}
             style={{ background: `hsl(${hue} 45% 36%)`, boxShadow: `0 0 0 ${speaking ? 6 : 0}px hsl(${hue} 60% 60% / 0.25)` }}
           >
-            {initials(tile.peer.name)}
+            {tile.peer.avatar || initials(tile.peer.name)}
           </motion.div>
         </div>
       )}

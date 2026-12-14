@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { Icon } from "../Icon";
 import { Switch } from "./Panels";
+import { ConnectionCentre, PrivacyData } from "./ConnectionCentre";
 import { usePrefs, useSession } from "@/lib/hooks";
 import { AUDIO_PROFILES, capabilities } from "@/lib/media";
 import { setPrefs, type AudioProfile, type Layout } from "@/lib/prefs";
 import type { Session } from "@/lib/session";
 
-const TABS = ["Audio", "Video", "Appearance", "Network", "Shortcuts", "About"] as const;
+const TABS = ["Audio", "Video", "Appearance", "Connection", "Privacy", "Shortcuts", "About"] as const;
 const ACCENTS = [
   ["Lilac", "169 155 255"],
   ["Lagoon", "121 220 232"],
@@ -174,7 +175,8 @@ export function Settings({ session, onClose }: { session: Session; onClose: () =
             </div>
           )}
 
-          {tab === "Network" && <Diagnostics session={session} />}
+          {tab === "Connection" && <ConnectionCentre session={session} />}
+          {tab === "Privacy" && <PrivacyData />}
 
           {tab === "Shortcuts" && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-label">
@@ -218,55 +220,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     <div>
       <p className="meta mb-2">{label}</p>
       {children}
-    </div>
-  );
-}
-
-function Diagnostics({ session }: { session: Session }) {
-  const stats = useSession(session, (s) => s.stats);
-  const peers = useSession(session, (s) => s.peers);
-  const links = useSession(session, (s) => s.links);
-  const rtt = useSession(session, (s) => s.rtt);
-  const signal = useSession(session, (s) => s.signal);
-  const entries = Object.entries(stats);
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2">
-        <Stat label="Signalling" value={signal} />
-        <Stat label="Server round trip" value={`${Math.round(rtt)} ms`} />
-      </div>
-      {entries.length === 0 && <p className="text-label font-normal text-fg-3">Media statistics appear once you're connected to someone.</p>}
-      {entries.map(([id, s]) => (
-        <div key={id} className="rounded-2xl bg-white/[0.03] p-4 ring-1 ring-white/[0.05]">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-label">{peers[id]?.name ?? "Peer"}</span>
-            <span className="stat">{links[id] ?? "new"} · {s.relay ? "relayed (TURN)" : "direct"}</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Stat label="RTT" value={s.rtt !== undefined ? `${Math.round(s.rtt)} ms` : "–"} />
-            <Stat label="Upload" value={`${Math.round(s.outKbps)} kbps`} />
-            <Stat label="Download" value={`${Math.round(s.inKbps)} kbps`} />
-            <Stat label="Loss" value={`${(s.loss * 100).toFixed(1)}%`} />
-          </div>
-          {[...s.outbound.map((o) => ({ ...o, dir: "Sending" })), ...s.inbound.map((o) => ({ ...o, dir: "Receiving" }))]
-            .filter((v) => v.width)
-            .map((v, i) => (
-              <p key={i} className="stat mt-2">
-                {v.dir} {v.width}×{v.height} @ {Math.round(v.fps ?? 0)} fps · {v.codec ?? "?"}
-                {"limited" in v && v.limited && v.limited !== "none" ? ` · limited by ${v.limited}` : ""}
-              </p>
-            ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl bg-white/[0.03] px-3 py-2">
-      <p className="meta">{label}</p>
-      <p className="stat mt-0.5 !text-[13px] !text-fg">{value}</p>
     </div>
   );
 }

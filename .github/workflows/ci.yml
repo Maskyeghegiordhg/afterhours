@@ -12,10 +12,18 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Hosted build (the Vercel shape) for the "hosted" end-to-end project.
       - run: npm run build
         env: { NEXT_PUBLIC_SIGNAL_URL: "http://localhost:8787" }
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npx playwright test --project hosted
+      # Standalone build: one process serves the app and the rooms.
+      - run: npm run build:static
+        env: { NEXT_PUBLIC_SIGNAL_URL: "" }
+      - run: npx playwright test --project standalone
+      # Desktop app (Electron) under a virtual display.
+      - run: npm run desktop:install && npm run desktop:build && cd apps/desktop && npx tsc --noEmit
+      - run: xvfb-run -a npx playwright test --project desktop
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-results, path: test-results }

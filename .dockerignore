@@ -1,0 +1,9 @@
+node_modules
+**/node_modules
+apps/web/.next
+apps/web/out
+apps/desktop
+release
+test-results
+e2e
+.git

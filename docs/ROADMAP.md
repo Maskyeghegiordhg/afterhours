@@ -47,7 +47,8 @@ Legend: `[x]` done and verified · `[~]` partially done (see note) · `[ ]` not 
 - [x] Floating emoji reactions placed away from the centre of the picture
 - [x] Theatre mode, fullscreen, mobile bottom-sheet panels, safe areas, reduced-motion and reduced-effects support
 - [x] Error and recovery screens: invalid invite, full, locked, rejected, kicked, left/rejoin, network, permission, unsupported
-- [~] Settings: Audio, Video, Appearance, Network, Shortcuts and About are done; Notifications, Storage and Account come with accounts and the desktop app
+- [x] Settings: Audio, Video, Appearance (themes), Connection (diagnostics, custom server, LAN visibility), Privacy (export/import/delete), Shortcuts, About
+- [x] First-run setup: welcome, name/avatar/accent/theme, device check, connection choice, ready *(e2e-tested)*
 
 ## Phase 5: Additional features
 - [x] Chat: replies, edit, delete, reactions, pins, mentions, search, typing, unread, persistent or ephemeral history per room
@@ -55,29 +56,58 @@ Legend: `[x]` done and verified · `[~]` partially done (see note) · `[ ]` not 
 - [ ] Disappearing messages
 - [ ] Shared music, whiteboard, games, polls, timers, themes, celebrations: modular add-ons, not started
 
-## Phase 6: Platform packaging
+## Phase 6: Platform packaging and independence
 - [x] Installable PWA (manifest, icons, service worker caching only the app shell)
 - [x] Capability detection drives the UI (no fake buttons on iOS or Firefox)
-- [ ] Windows app (Tauri 2): tray, native notifications, auto-update, installer, release workflow. See "Windows plan" below
+- [x] No hardcoded infrastructure: the server address is resolved at runtime (link → saved choice → serving app → build default → same origin). See [AUDIT.md](AUDIT.md)
+- [x] Server as a library: one process serves the web app, rooms, codes, `/j/CODE` short links and LAN HTTPS
+- [x] Windows app (Electron 33): embedded room server, single instance, `afterhours://` links, tray, native notifications, close-to-tray, update check, screen/window picker with computer sound
+- [x] LAN discovery (UDP broadcast of name + address + certificate fingerprint only) and certificate pinning
+- [x] Internet invites without a server (Cloudflare quick tunnel, opt-in, per session)
+- [x] Shared browser with optional friend control *(desktop e2e: friend sees the real page and can click it)*
+- [x] Universal invites: link, app link, short code, QR, LAN link; dead links never shown
+- [x] Packaging: NSIS installer (x64 + ARM64), portable zips, server zip, Docker image, `release.yml` producing a **draft** release with checksums after all tests pass
+- [ ] Code-signed Windows builds (needs a certificate; see [WINDOWS.md](WINDOWS.md))
 - [ ] Native iOS (ReplayKit broadcast extension). See [IOS.md](IOS.md)
 
 ## Phase 7: Optimisation and security
 - [x] Server-side authorisation of every action; zod validation; per-connection and per-IP rate limits; origin checks; 64 KB message cap
 - [x] scrypt password hashes, timing-safe comparisons, HMAC session tokens, TURN credentials scoped to admitted participants
-- [x] CSP, HSTS, Permissions-Policy, no-referrer; chat rendered as text (no HTML injection)
+- [x] CSP, HSTS, Permissions-Policy, strict referrer policy; chat rendered as text (no HTML injection)
 - [x] Devices released on leave, kick, camera-off and page hide (verified in e2e)
 - [x] Code-split room bundle; `memo`'d tiles; animations use transforms; effects off on low-memory devices
 - [ ] Profiling on a 4 GB RAM laptop and long-duration (3h+) soak test: needs real hardware
 
 ## Phase 8: Release
-- [x] README, architecture, deployment, bandwidth, iOS, security, contributing, changelog, env examples
-- [ ] Tagged GitHub release with Windows installers (depends on Phase 6)
+- [x] README, architecture, deployment, bandwidth, iOS, Windows, security, changelog, env examples
+- [~] Tagged GitHub release: the workflow is ready; publishing is the maintainer's decision (releases are created as drafts)
 
-## Windows plan (Tauri 2)
-Tauri is preferred to Electron: it produces ~10 MB installers instead of ~150 MB and uses less RAM, which matters on 4 GB machines. It uses WebView2 (Chromium) on Windows, so `getDisplayMedia`, system audio and the WebRTC stack behave like Edge. Plan:
-1. `apps/desktop` Tauri shell loading the deployed web app (or the static export), with a strict allowlist.
-2. Tray icon with mute/deafen/leave, native notifications for "X wants to join" and mentions, global push-to-talk hotkey via `tauri-plugin-global-shortcut`.
-3. `tauri-plugin-updater` with a signing key stored in GitHub Actions secrets; NSIS installer.
-4. `release.yml` workflow on tag → build → attach `.exe` and `.msi` to the GitHub Release.
+## Test matrix
 
+Status as of 0.2.0. **Passed** means run and passing here. **Untested** means not run yet. **Blocked** means it can't be run in the build environment and needs real hardware or network.
+
+| Area | What | Status |
+|---|---|---|
+| Server | Unit tests: rooms, auth, host controls, queue, chat, resume (7) | Passed |
+| Server | Integration: static serving, `/r/` rewrite, headers, config, same-origin create, foreign origin refused, codes, LAN certificate, host-closed notice | Passed |
+| Server package | Unzips and runs with `start.sh`; serves app, `/health`, rooms | Passed (Linux) |
+| Server package | `start.cmd` on Windows, Docker image | Untested |
+| Web, hosted | Two/three-browser room, invalid invite, password, screen share, mobile waiting room, landing, setup, zoom view (8) | Passed (Chromium) |
+| Web, standalone | One process; join by code; `/j/CODE`; missing-room notice | Passed |
+| Desktop app | Setup skip, room, invite card (LAN + app link + fingerprint), friend joins over LAN HTTPS with two-way video, shared browser seen by friend, friend's click reaches the page, host quit ends room for friend | Passed (Electron on Linux, 3 runs in a row) |
+| Desktop app | Shared browser sends the real page picture (pixel check) | Passed |
+| Windows builds | Portable zips x64 and ARM64 build | Passed (built on Linux) |
+| Windows builds | NSIS installer build + packaged-app start-up smoke test | Runs in `release.yml` on `windows-latest`; not yet run |
+| Windows builds | Install, SmartScreen, tray, notifications, `afterhours://` registration, uninstall on a real PC | Blocked: needs a Windows PC |
+| Windows | Computer-sound capture (WASAPI loopback) | Blocked: needs a Windows PC |
+| Internet invites | Cloudflare quick tunnel end to end | Blocked: build environment can't reach Cloudflare |
+| LAN | Two physical machines on one Wi-Fi; UDP discovery across devices | Blocked: needs two machines |
+| TURN | Relay through Cloudflare TURN / coturn | Blocked: needs strict-NAT networks |
+| iOS | Safari and Home Screen app on a real iPhone | Blocked: needs an iPhone |
+| Firefox, Safari | Full room flow | Untested (Chromium only in CI) |
+| Performance | 3h soak, 4 GB RAM laptop | Blocked: needs hardware |
+
+No failing tests are known. One desktop run out of about eight flaked on a screen-tile poll; the next three runs passed.
+
+## Windows code signing
 Code-signing the installer needs a certificate (roughly €70–300 a year). Without one, Windows SmartScreen will show a warning the first time it runs.

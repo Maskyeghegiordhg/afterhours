@@ -10,3 +10,8 @@ playwright-report/
 !.env.example
 data/
 .DS_Store
+
+release/
+apps/desktop/release/
+apps/desktop/resources/bin/
+apps/web/out/

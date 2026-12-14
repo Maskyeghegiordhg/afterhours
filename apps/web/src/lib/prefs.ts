@@ -17,6 +17,13 @@ export interface Prefs {
   accent: string;
   layout: Layout;
   seenIntro: boolean;
+  /** Emoji avatar shown to friends */
+  avatar: string;
+  theme: "midnight" | "ocean" | "ember";
+  onboarded: boolean;
+  /** Desktop: announce "AfterHours is running here" on the local network */
+  discoverable: boolean;
+  connection: "auto" | "local" | "internet" | "custom";
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -29,6 +36,11 @@ export const DEFAULT_PREFS: Prefs = {
   accent: "169 155 255",
   layout: "cinema",
   seenIntro: false,
+  avatar: "",
+  theme: "midnight",
+  onboarded: false,
+  discoverable: true,
+  connection: "auto",
 };
 
 const KEY = "ah.prefs.v1";
@@ -95,4 +107,41 @@ export function rememberRoom(r: Partial<RecentRoom> & { roomId: string }) {
 }
 export function forgetRoom(roomId: string) {
   safeSet(RKEY, JSON.stringify(getRecentRooms().filter((r) => r.roomId !== roomId)));
+}
+
+/* ---------- local data controls ---------- */
+const ALL_KEYS = [KEY, RKEY, "ah.server"];
+export function exportLocalData(): string {
+  const data: Record<string, unknown> = { app: "AfterHours", exported: new Date().toISOString() };
+  for (const k of ALL_KEYS) {
+    const v = safeGet(k);
+    if (v !== null) data[k] = k === "ah.server" ? v : JSON.parse(v);
+  }
+  // Host keys let whoever has them control your rooms; leave them out of exports.
+  if (Array.isArray(data[RKEY])) data[RKEY] = (data[RKEY] as RecentRoom[]).map(({ hostKey: _h, ...r }) => r);
+  return JSON.stringify(data, null, 2);
+}
+export function importLocalData(json: string) {
+  const data = JSON.parse(json) as Record<string, unknown>;
+  if (data.app !== "AfterHours") throw new Error("This isn't an AfterHours settings file.");
+  if (data[KEY] && typeof data[KEY] === "object") setPrefs(data[KEY] as Partial<Prefs>);
+  if (Array.isArray(data[RKEY])) {
+    const existing = getRecentRooms();
+    const merged = [...(data[RKEY] as RecentRoom[]).filter((r) => r && typeof r.roomId === "string"), ...existing];
+    safeSet(RKEY, JSON.stringify(merged.filter((r, i) => merged.findIndex((x) => x.roomId === r.roomId) === i).slice(0, 20)));
+  }
+  if (typeof data["ah.server"] === "string") safeSet("ah.server", data["ah.server"]);
+}
+export function clearRoomHistory() {
+  safeSet(RKEY, "[]");
+}
+export function deleteAllLocalData() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith("ah.")) localStorage.removeItem(k);
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith("ah.")) sessionStorage.removeItem(k);
+  } catch {
+    /* */
+  }
+  cache = null;
+  listeners.forEach((l) => l());
 }

@@ -2,7 +2,11 @@
 
 ## Today: the PWA
 
-Open an invite link in Safari, tap **Share**, then **Add to Home Screen**. This works:
+Open an invite link in Safari, tap **Share**, then **Add to Home Screen**. This works against any AfterHours: the hosted site, a friend's self-hosted server, or a friend's Windows app over an internet invite.
+
+Joining a Windows host over **local Wi-Fi** works too, but Safari shows a certificate warning first, because the PC made its own certificate. Tap *Show Details → visit this website* once. Internet invites have a normal certificate and show no warning.
+
+This works:
 
 - Voice and video calls (WebRTC is fully supported in iOS Safari 14.3+)
 - Front/rear camera switching, safe-area layout, landscape cinema view

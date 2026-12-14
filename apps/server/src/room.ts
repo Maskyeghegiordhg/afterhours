@@ -11,7 +11,7 @@ import {
   type RoomPreview,
   expectedPosition,
 } from "@afterhours/protocol";
-import { secureId, safeEqual, signToken, verifyPassword, verifyToken, hashPassword } from "./security.ts";
+import { secureId, safeEqual, signToken, verifyPassword, verifyToken, hashPassword, roomCode } from "./security.ts";
 
 export interface Conn {
   send(msg: ServerMsg): void;
@@ -51,6 +51,7 @@ const RESUME_TTL_S = 6 * 60 * 60;
 type JoinMsg = Extract<ClientMsg, { t: "join" }>;
 
 export class Room {
+  static newCode = roomCode;
   readonly id: string;
   readonly hostKey: string;
   passwordHash?: string;
@@ -59,7 +60,7 @@ export class Room {
   lastActive = Date.now();
   hostId: string | null = null;
   members = new Map<string, Member>();
-  waiting = new Map<string, { name: string; conn: Conn }>();
+  waiting = new Map<string, { name: string; avatar?: string; conn: Conn }>();
   chat: ChatMessage[] = [];
   queue: QueueItem[] = [];
   playback: PlaybackState = { source: null, playing: false, position: 0, rate: 1, updatedAt: Date.now(), autoplay: true };
@@ -74,7 +75,7 @@ export class Room {
       this.id = init.id;
       this.hostKey = init.hostKey;
       this.passwordHash = init.passwordHash;
-      this.settings = { ...init.settings, locked: init.settings.locked };
+      this.settings = { ...init.settings, code: init.settings.code || roomCode() };
       this.createdAt = init.createdAt;
       this.lastActive = init.lastActive;
     } else {
@@ -84,6 +85,7 @@ export class Room {
       this.createdAt = Date.now();
       this.settings = {
         name: init.name,
+        code: roomCode(),
         locked: false,
         waitingRoom: init.waitingRoom,
         hasPassword: !!init.password,
@@ -108,6 +110,7 @@ export class Room {
   preview(): RoomPreview {
     return {
       roomId: this.id,
+      code: this.settings.code,
       name: this.settings.name,
       hasPassword: this.settings.hasPassword,
       waitingRoom: this.settings.waitingRoom,
@@ -145,6 +148,7 @@ export class Room {
           existing.conn = conn;
           existing.info.connected = true;
           existing.info.name = msg.name;
+          existing.info.avatar = msg.avatar;
           conn.peerId = tok.peer;
           conn.room = this;
           this.sendJoined(conn, tok.peer);
@@ -152,7 +156,7 @@ export class Room {
           return;
         }
         if (this.connectedCount() < this.maxSize) {
-          this.admit(conn, msg.name, tok.peer);
+          this.admit(conn, msg.name, tok.peer, false, msg.avatar);
           return;
         }
       }
@@ -173,21 +177,21 @@ export class Room {
       conn.peerId = wid;
       conn.room = this;
       conn.waiting = true;
-      this.waiting.set(wid, { name: msg.name, conn });
+      this.waiting.set(wid, { name: msg.name, avatar: msg.avatar, conn });
       conn.send({ t: "waiting" });
       this.sendWaitingList();
       return;
     }
 
-    this.admit(conn, msg.name, undefined, isHostKey);
+    this.admit(conn, msg.name, undefined, isHostKey, msg.avatar);
   }
 
   private reject(conn: Conn, code: ErrorCode, message: string, fatal = true) {
     conn.send({ t: "error", code, message, fatal });
   }
 
-  private admit(conn: Conn, name: string, peerId = secureId(12), claimHost = false) {
-    const info: PeerInfo = { id: peerId, name, isHost: false, mic: false, cam: false, screen: false, streams: {}, connected: true };
+  private admit(conn: Conn, name: string, peerId = secureId(12), claimHost = false, avatar?: string) {
+    const info: PeerInfo = { id: peerId, name, avatar, isHost: false, mic: false, cam: false, screen: false, streams: {}, connected: true };
     this.members.set(peerId, { info, conn, joinedAt: Date.now() });
     conn.peerId = peerId;
     conn.room = this;
@@ -227,6 +231,7 @@ export class Room {
     m.conn = null;
     m.info.connected = false;
     m.info.mic = m.info.cam = m.info.screen = false;
+    m.info.browserControl = false;
     m.info.streams = {};
     this.broadcast({ t: "peer-update", peer: m.info });
     m.graceTimer = setTimeout(() => this.remove(pid), RESUME_GRACE_MS);
@@ -283,8 +288,15 @@ export class Room {
         return;
       }
       case "media": {
-        Object.assign(me.info, { mic: msg.mic, cam: msg.cam, screen: msg.screen, streams: msg.streams });
+        Object.assign(me.info, { mic: msg.mic, cam: msg.cam, screen: msg.screen, streams: msg.streams, browserControl: !!msg.browserControl && msg.screen });
         this.broadcast({ t: "peer-update", peer: me.info });
+        return;
+      }
+      case "remote-input": {
+        // Only reaches a peer that is sharing a built-in browser AND has allowed friends to control it.
+        const target = this.members.get(msg.to);
+        if (!target?.conn || !target.info.browserControl || target.info.id === me.info.id) return;
+        target.conn.send({ t: "remote-input", from: me.info.id, input: msg.input });
         return;
       }
       case "typing":
@@ -416,7 +428,7 @@ export class Room {
         this.waiting.delete(msg.peerId);
         if (msg.t === "host-admit") {
           if (this.connectedCount() >= this.maxSize) this.reject(w.conn, "full", "This room is full.");
-          else this.admit(w.conn, w.name);
+          else this.admit(w.conn, w.name, undefined, false, w.avatar);
         } else {
           this.reject(w.conn, "rejected", "The host didn't let you in this time.");
           w.conn.close(4001, "rejected");
@@ -507,9 +519,11 @@ export class Room {
     for (const [id, m] of this.members) if (id !== except) m.conn?.send(msg);
   }
 
-  closeAll() {
+  /** Close every connection. With `hostClosed`, participants are told the host shut AfterHours down. */
+  closeAll(hostClosed = false) {
     for (const m of this.members.values()) {
       if (m.graceTimer) clearTimeout(m.graceTimer);
+      if (hostClosed) m.conn?.send({ t: "error", code: "host_closed", message: "The host closed AfterHours, so this room has ended.", fatal: true });
       m.conn?.close(1001, "room closed");
     }
     for (const w of this.waiting.values()) w.conn.close(1001, "room closed");

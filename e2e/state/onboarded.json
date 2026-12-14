@@ -1,0 +1,7 @@
+{
+  "cookies": [],
+  "origins": [
+    { "origin": "http://localhost:3000", "localStorage": [{ "name": "ah.prefs.v1", "value": "{\"onboarded\":true}" }] },
+    { "origin": "http://localhost:8790", "localStorage": [{ "name": "ah.prefs.v1", "value": "{\"onboarded\":true}" }] }
+  ]
+}

@@ -88,3 +88,12 @@ export class KeyedRateLimiter {
     return b.take(cost);
   }
 }
+
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L
+/** Short room code like "K7P-2QX" (~30 bits). Lookups are rate-limited; rooms keep their passwords/waiting rooms. */
+export function roomCode(): string {
+  const bytes = randomBytes(6);
+  let c = "";
+  for (const b of bytes) c += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  return `${c.slice(0, 3)}-${c.slice(3)}`;
+}

@@ -14,7 +14,8 @@ export type ErrorKind =
   | "permission"
   | "network"
   | "unsupported"
-  | "integration";
+  | "integration"
+  | "host_closed";
 
 const COPY: Record<ErrorKind, { icon: IconName; title: string; body: string }> = {
   not_found: { icon: "link", title: "This invitation doesn't open anything", body: "The room may have closed, or the link was copied incompletely. Ask your friend for a fresh link." },
@@ -27,6 +28,7 @@ const COPY: Record<ErrorKind, { icon: IconName; title: string; body: string }> =
   permission: { icon: "micOff", title: "Camera or microphone blocked", body: "Your browser blocked access. Open site settings (the icon left of the address bar), allow camera and microphone, then reload." },
   network: { icon: "wifiOff", title: "Can't reach AfterHours", body: "Check your connection. If you're on a work or school network, it may block real-time traffic." },
   unsupported: { icon: "film", title: "This browser can't do that", body: "This feature needs a capability your browser doesn't have. Chrome or Edge on desktop supports the most." },
+  host_closed: { icon: "leave", title: "The host closed AfterHours", body: "This room lived on the host's computer, so it ended when they quit. Ask them to open AfterHours again and send a new invite." },
   integration: { icon: "youtube", title: "That service isn't available", body: "The integration isn't configured on this server, or the service refused the request." },
 };
 

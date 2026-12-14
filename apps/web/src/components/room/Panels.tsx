@@ -4,10 +4,12 @@ import { motion, Reorder } from "motion/react";
 import type { MediaSource, QueueItem } from "@afterhours/protocol";
 import { Icon } from "../Icon";
 import { hueFor, initials, parseYouTube, useSession } from "@/lib/hooks";
-import { SIGNAL_URL } from "@/lib/config";
+import { signalUrl } from "@/lib/config";
 import { capabilities, fingerprintFile } from "@/lib/media";
 import type { Session } from "@/lib/session";
 import { localFiles } from "./Player";
+import { InviteCard } from "./InviteCard";
+import { SharedBrowserCard } from "./SharedBrowser";
 
 /* ------------------------------------------------------------------ */
 /* Media + queue                                                       */
@@ -15,7 +17,7 @@ import { localFiles } from "./Player";
 
 async function ytTitle(id: string) {
   try {
-    const r = await fetch(`${SIGNAL_URL}/yt/title?id=${id}`);
+    const r = await fetch(`${signalUrl()}/yt/title?id=${id}`);
     if (r.ok) return ((await r.json()) as { title: string }).title;
   } catch {
     /* */
@@ -44,7 +46,7 @@ export function QueuePanel({ session }: { session: Session }) {
     setBusy(true);
     try {
       if (yt?.list && !yt.videoId) {
-        const r = await fetch(`${SIGNAL_URL}/yt/playlist?list=${yt.list}`);
+        const r = await fetch(`${signalUrl()}/yt/playlist?list=${yt.list}`);
         if (r.status === 501) return setNote("Playlists need a YouTube API key on the server. Paste single videos for now.");
         const { items } = (await r.json()) as { items: { videoId: string; title: string }[] };
         items.forEach((it) => session.enqueue({ kind: "youtube", videoId: it.videoId, title: it.title.slice(0, 200) }));
@@ -54,7 +56,7 @@ export function QueuePanel({ session }: { session: Session }) {
         const src: MediaSource = { kind: "youtube", videoId: yt.videoId, title };
         playNow ? session.load(src) : session.enqueue(src);
       } else if (input.trim()) {
-        const r = await fetch(`${SIGNAL_URL}/yt/search?q=${encodeURIComponent(input.trim())}`);
+        const r = await fetch(`${signalUrl()}/yt/search?q=${encodeURIComponent(input.trim())}`);
         if (r.status === 501) return setNote("Paste a YouTube link. Search needs a YouTube API key on the server.");
         setResults(((await r.json()) as any).items ?? []);
         return;
@@ -151,6 +153,8 @@ export function QueuePanel({ session }: { session: Session }) {
       </div>
       {note && <p className="mt-2 text-[12px] text-fg-2">{note}</p>}
 
+      <SharedBrowserCard session={session} />
+
       {pb?.source && (
         <div className="mt-5">
           <p className="meta mb-2">Now playing</p>
@@ -227,31 +231,13 @@ export function PeoplePanel({ session, volumes, setVolume, inviteUrl }: { sessio
   const waiting = useSession(session, (s) => s.waitingList);
   const settings = useSession(session, (s) => s.settings)!;
   const speaking = useSession(session, (s) => s.speaking);
-  const [copied, setCopied] = useState(false);
-
   const list = Object.values(peers).sort((a, b) => Number(b.isHost) - Number(a.isHost) || a.name.localeCompare(b.name));
 
   return (
     <div className="scroll-thin h-full space-y-5 overflow-y-auto px-4 pb-4">
       <div>
-        <p className="meta mb-2">Invite</p>
-        <div className="flex items-center gap-2 rounded-xl bg-white/[0.04] p-1.5 pl-3 ring-1 ring-white/[0.07]">
-          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-2">{inviteUrl.replace(/^https?:\/\//, "")}</span>
-          <button
-            onClick={async () => {
-              if (navigator.share && /Mobi/.test(navigator.userAgent)) navigator.share({ title: settings.name, url: inviteUrl }).catch(() => {});
-              else {
-                await navigator.clipboard.writeText(inviteUrl);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1600);
-              }
-            }}
-            className="btn-ghost px-3 py-1.5"
-          >
-            <Icon name={copied ? "check" : "copy"} size={15} /> {copied ? "Copied" : "Copy"}
-          </button>
-        </div>
-        {settings.hasPassword && <p className="mt-1.5 text-[11px] text-fg-3">Friends will also need the room password.</p>}
+        <p className="meta mb-2">Invite friends</p>
+        <InviteCard roomId={inviteUrl} code={settings.code} hasPassword={settings.hasPassword} />
       </div>
 
       {isHost && waiting.length > 0 && (
@@ -283,7 +269,7 @@ export function PeoplePanel({ session, volumes, setVolume, inviteUrl }: { sessio
                   className={`grid size-8 place-items-center rounded-full text-[12px] font-semibold transition-shadow ${speaking[p.id] ? "ring-2 ring-ok" : ""}`}
                   style={{ background: `hsl(${hueFor(p.id)} 45% 36%)` }}
                 >
-                  {initials(p.name)}
+                  {p.avatar || initials(p.name)}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 text-label">

@@ -1,0 +1,92 @@
+# Builds release files when a version tag (v0.2.0, ...) is pushed, or by hand.
+# Every build is tested first. The result is a DRAFT release: nothing is public
+# until a maintainer reviews it and presses "Publish release" on GitHub.
+name: Release
+on:
+  push: { tags: ["v*"] }
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env: { NEXT_PUBLIC_SIGNAL_URL: "http://localhost:8787" }
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --project hosted
+      - run: npm run build:static
+        env: { NEXT_PUBLIC_SIGNAL_URL: "" }
+      - run: npx playwright test --project standalone
+      - run: npm run desktop:install && npm run desktop:build
+      - run: xvfb-run -a npx playwright test --project desktop
+      - run: npm run build -w @afterhours/server && npm run package:server
+      - uses: actions/upload-artifact@v4
+        with: { name: server, path: "release/*.zip" }
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build:static
+        env: { NEXT_PUBLIC_SIGNAL_URL: "" }
+      - run: npm run desktop:install
+      # Bundle cloudflared (for "Invite over the internet") so it needn't be downloaded later.
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force apps/desktop/resources/bin | Out-Null
+          Invoke-WebRequest https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe -OutFile apps/desktop/resources/bin/cloudflared.exe
+      # Unsigned unless code-signing secrets are configured (see docs/WINDOWS.md).
+      - run: npm --prefix apps/desktop run dist:win
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # Smoke test: the packaged x64 app starts, serves the app and answers /health.
+      - shell: pwsh
+        run: |
+          $env:AH_USER_DATA = "$env:RUNNER_TEMP\ah-smoke"
+          $p = Start-Process -PassThru "apps/desktop/release/win-unpacked/AfterHours.exe"
+          $ok = $false
+          for ($i = 0; $i -lt 40 -and -not $ok; $i++) {
+            Start-Sleep 2
+            try { $r = Invoke-WebRequest http://127.0.0.1:41730/health -UseBasicParsing; if ($r.StatusCode -eq 200) { $ok = $true } } catch {}
+          }
+          $page = Invoke-WebRequest http://127.0.0.1:41730/ -UseBasicParsing
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok -or $page.Content -notmatch "AfterHours") { throw "packaged app did not start" }
+          "packaged app started and served the web app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.zip
+
+  release:
+    needs: [test, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Draft release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          case "$tag" in v*) ;; *) tag="v$(node -p 'require("./package.json").version')-test";; esac
+          awk "/^## \\[?${tag#v}/{f=1;next} /^## /{f=0} f" CHANGELOG.md > notes.md || true
+          cat docs/RELEASE_NOTES_FOOTER.md >> notes.md
+          gh release create "$tag" dist/* --draft --title "AfterHours ${tag#v}" --notes-file notes.md

@@ -5,7 +5,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import type { CreateRoomResponse } from "@afterhours/protocol";
 import { Icon, Logo } from "@/components/Icon";
-import { SIGNAL_URL } from "@/lib/config";
+import { signalUrl } from "@/lib/config";
+import { normaliseCode } from "@afterhours/protocol";
+import { desktop, type LanHost } from "@/lib/desktop";
+import { getPrefs } from "@/lib/prefs";
+import { SetupWizard } from "@/components/SetupWizard";
 import { forgetRoom, getRecentRooms, rememberRoom, type RecentRoom } from "@/lib/prefs";
 import { useReducedMotion } from "@/lib/hooks";
 
@@ -37,11 +41,25 @@ function Intro({ onDone }: { onDone: () => void }) {
   );
 }
 
-function parseInvite(input: string): string | null {
+/** An invite can be a full link, a /j/CODE short link, a bare room id or a room code. */
+function parseInvite(input: string): { id?: string; code?: string; url?: string } | null {
   const s = input.trim();
   const m = s.match(/\/r\/([\w-]{8,64})/);
-  if (m) return m[1]!;
-  return /^[\w-]{16,64}$/.test(s) ? s : null;
+  if (m) {
+    try {
+      const u = new URL(s);
+      if (u.origin !== location.origin) return { url: u.toString() };
+    } catch {
+      /* relative */
+    }
+    return { id: m[1]! };
+  }
+  const j = s.match(/\/j\/([\w-]{4,12})/);
+  if (j && /^https?:/.test(s)) return { url: s };
+  if (s.startsWith("afterhours://")) return { url: s };
+  const code = normaliseCode(s);
+  if (code) return { code };
+  return /^[\w-]{16,64}$/.test(s) ? { id: s } : null;
 }
 
 export default function Home() {
@@ -57,9 +75,17 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [online, setOnline] = useState<boolean | null>(null);
+  const [setup, setSetup] = useState(false);
+  const [lanHosts, setLanHosts] = useState<LanHost[]>([]);
+  const [lanPick, setLanPick] = useState<LanHost | null>(null);
+  const [lanCode, setLanCode] = useState("");
+  const [update, setUpdate] = useState<{ version: string; url: string } | null>(null);
+  const [remote, setRemote] = useState(false);
 
   useEffect(() => {
     setRecent(getRecentRooms());
+    if (!getPrefs().onboarded) setSetup(true);
+    if (new URLSearchParams(location.search).get("missing")) setErr("That room code didn't match a room. It may have ended.");
     try {
       if (!sessionStorage.getItem("ah.intro")) {
         setIntro(!reduced);
@@ -68,9 +94,16 @@ export default function Home() {
     } catch {
       /* */
     }
-    fetch(`${SIGNAL_URL}/health`)
+    fetch(`${signalUrl()}/health`)
       .then((r) => setOnline(r.ok))
       .catch(() => setOnline(false));
+    const d = desktop();
+    if (d) {
+      d.setDiscoverable(getPrefs().discoverable, getPrefs().name || "AfterHours");
+      d.info().then((i) => setRemote(!!i && !i.local));
+      const offs = [d.onLanHosts(setLanHosts), d.onUpdate(setUpdate)];
+      return () => offs.forEach((f) => f());
+    }
   }, [reduced]);
 
   async function create(e: React.FormEvent) {
@@ -78,7 +111,7 @@ export default function Home() {
     setBusy(true);
     setErr(null);
     try {
-      const r = await fetch(`${SIGNAL_URL}/rooms`, {
+      const r = await fetch(`${signalUrl()}/rooms`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim() || "Movie night", password: password || undefined, waitingRoom, persistent }),
@@ -94,11 +127,29 @@ export default function Home() {
     }
   }
 
-  function join(e: React.FormEvent) {
+  async function join(e: React.FormEvent) {
     e.preventDefault();
-    const id = parseInvite(invite);
-    if (!id) return setErr("That doesn't look like an AfterHours invite link.");
-    router.push(`/r/${id}`);
+    setErr(null);
+    const inv = parseInvite(invite);
+    if (!inv) return setErr("That doesn't look like an AfterHours invite link or room code.");
+    if (inv.url) return void (location.href = inv.url);
+    if (inv.id) return router.push(`/r/${inv.id}`);
+    try {
+      const r = await fetch(`${signalUrl()}/code/${inv.code}`);
+      if (!r.ok) throw new Error();
+      router.push(`/r/${((await r.json()) as { roomId: string }).roomId}`);
+    } catch {
+      setErr(`No room with code ${inv.code} on this server. If your friend hosts on their computer, pick them under “On your network”, or ask for their link.`);
+    }
+  }
+
+  async function joinLan(e: React.FormEvent) {
+    e.preventDefault();
+    const code = normaliseCode(lanCode);
+    if (!lanPick || !code) return setErr("Enter the 6-character room code your friend sees in their invite panel.");
+    const base = lanPick.urls[0]!;
+    if (lanPick.fp) await desktop()?.pin(new URL(base).origin, lanPick.fp);
+    location.href = `${base}/j/${code}`;
   }
 
   const toggleFav = (r: RecentRoom) => {
@@ -110,6 +161,34 @@ export default function Home() {
   return (
     <>
       <AnimatePresence>{intro && <Intro onDone={() => setIntro(false)} />}</AnimatePresence>
+      <AnimatePresence>{setup && !intro && <SetupWizard onDone={() => setSetup(false)} />}</AnimatePresence>
+      <AnimatePresence>
+        {(update || remote) && (
+          <motion.div initial={{ y: -40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -40, opacity: 0 }} className="fixed left-1/2 top-3 z-40 -translate-x-1/2">
+            <div className="mat-thick flex items-center gap-3 rounded-full py-1.5 pl-4 pr-1.5 text-label">
+              {remote ? (
+                <>
+                  <span className="text-fg-2">You're on a friend's AfterHours</span>
+                  <button className="btn-ghost rounded-full px-3 py-1.5" onClick={() => desktop()?.goHome()}>
+                    Back to mine
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="size-1.5 rounded-full bg-accent" />
+                  <span>AfterHours {update!.version} is available</span>
+                  <button className="btn-primary rounded-full px-3 py-1.5" onClick={() => desktop()?.openExternal(update!.url)}>
+                    Get it
+                  </button>
+                  <button className="grid size-7 place-items-center rounded-full text-fg-3 hover:text-fg" onClick={() => setUpdate(null)} aria-label="Dismiss">
+                    <Icon name="close" size={14} />
+                  </button>
+                </>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <main className="relative z-10 mx-auto flex min-h-dvh max-w-6xl flex-col px-5 safe-t sm:px-8">
         <header className="flex items-center justify-between py-5">
           <div className="flex items-center gap-2.5">
@@ -187,7 +266,7 @@ export default function Home() {
               <Icon name="link" size={18} className="shrink-0 text-fg-3" />
               <input
                 className="min-w-0 flex-1 bg-transparent py-2 text-[15px] outline-none placeholder:text-fg-3"
-                placeholder="Paste an invite link"
+                placeholder="Invite link or room code"
                 value={invite}
                 onChange={(e) => setInvite(e.target.value)}
                 aria-label="Invite link"
@@ -201,6 +280,34 @@ export default function Home() {
                 </motion.p>
               )}
             </AnimatePresence>
+
+            {lanHosts.length > 0 && (
+              <div className="pt-4" data-testid="lan-hosts">
+                <p className="meta mb-2 px-1">On your network</p>
+                <ul className="space-y-1">
+                  {lanHosts.map((h) => (
+                    <li key={h.id} className="rounded-xl bg-white/[0.03] ring-1 ring-white/[0.05]">
+                      <button className="flex w-full items-center gap-3 px-3 py-2.5 text-left" onClick={() => setLanPick(lanPick?.id === h.id ? null : h)}>
+                        <span className="relative grid size-8 place-items-center rounded-full bg-accent-2/15 text-accent-2">
+                          <Icon name="signal" size={15} />
+                          <span className="absolute -right-0.5 -top-0.5 size-2 animate-pulse rounded-full bg-ok" />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-label">{h.name}&apos;s AfterHours</span>
+                        <span className="stat">{new URL(h.urls[0]!).hostname}</span>
+                      </button>
+                      <AnimatePresence>
+                        {lanPick?.id === h.id && (
+                          <motion.form initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} onSubmit={joinLan} className="flex gap-2 overflow-hidden px-3 pb-3">
+                            <input className="field py-2 font-mono uppercase tracking-widest" placeholder="ROOM CODE" value={lanCode} onChange={(e) => setLanCode(e.target.value)} maxLength={8} autoFocus />
+                            <button className="btn-primary">Join</button>
+                          </motion.form>
+                        )}
+                      </AnimatePresence>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {sorted.length > 0 && (
               <div className="pt-4">

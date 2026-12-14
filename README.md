@@ -1,18 +1,44 @@
 # AfterHours
 
-A private screening room for small groups of friends. Watch YouTube or your own films in sync, share a screen in high quality, and talk over clear voice and video. There's no public discovery, no ads and no accounts to create.
+A private screening room for small groups of friends. Watch YouTube, your own films or any website together, share a screen in high quality, and talk over clear voice and video. There are no accounts, no ads and no public rooms, and **you can run all of it yourself**: no one else's server, website or keys are needed.
 
 ![Cinema layout](docs/screenshots/cinema.png)
 
-| Landing | Pre-join lobby | Screen share |
+| Invite friends | Shared browser, seen by a friend | Setup |
 |---|---|---|
-| ![](docs/screenshots/landing.png) | ![](docs/screenshots/lobby.png) | ![](docs/screenshots/screen-share.png) |
+| ![](docs/screenshots/invite.png) | ![](docs/screenshots/shared-browser.png) | ![](docs/screenshots/setup.png) |
 
-> Screenshots come from the automated two-browser test suite, so the green squares are Chrome's fake camera.
+> Screenshots come from the automated test suite, so the green squares are Chrome's fake camera.
+
+## Download
+
+Go to **[Releases](../../releases)** and pick the file for your device. You don't need a GitHub account.
+
+| You have | Download | Notes |
+|---|---|---|
+| Windows 10/11 PC (most PCs) | `AfterHours-Windows-Setup-<version>.exe` | One installer for x64 and ARM64. Installs for your user only; no admin needed. |
+| Windows, no install | `AfterHours-Windows-x64-<version>.zip` (or `-arm64-`) | Unzip anywhere, run `AfterHours.exe`. Settings stay in your user profile. |
+| iPhone / iPad | Nothing to download | Open your friend's invite link in Safari. To keep it: Share → **Add to Home Screen**. |
+| Mac, Linux, Android, Chromebook | Nothing to download | Open the invite link in Chrome, Edge, Firefox or Safari. |
+| A server or always-on PC | `AfterHours-Server-<version>.zip` | Website and room server in one folder. Needs Node.js 20+, or Docker. |
+
+`SHA256SUMS.txt` in each release lets you check that a download wasn't changed.
+
+**"Windows protected your PC".** The Windows builds are not code-signed yet, because signing needs a paid certificate. The first time you run the app, Windows SmartScreen may warn you. Click **More info → Run anyway** if you trust where you got it. Only download AfterHours from this repository's Releases page. Details: [docs/WINDOWS.md](docs/WINDOWS.md).
+
+**iPhone:** there is no App Store app, and an unsigned iOS app can't be installed from GitHub. iPhones join through Safari, and that covers voice, video, chat, watching YouTube and watching shares. iOS can't share its own screen from a browser. See [docs/IOS.md](docs/IOS.md).
+
+## Three ways to connect
+
+1. **Same Wi-Fi.** The Windows app runs its own room server. Friends on the same network see your computer under *On your network* or open the LAN link from the invite, with no internet needed. The connection uses HTTPS with a certificate your app makes. The app pins it automatically; browsers show a one-time warning.
+2. **Over the internet, no server.** In a room, open **People → Invite → Invite over the internet**. The app opens a free, temporary Cloudflare tunnel and gives you a public link and code. Video and voice still go directly between you and your friends wherever the network allows. The link stops working when you turn it off or close the app.
+3. **Your own server.** Run the server package (or Docker image) on a VPS, home server or free host, and give friends its address. Anyone can point their app at it under *Settings → Connection*. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+Invites come as a link, an `afterhours://` app link, a short code like `K7P-2QX` and a QR code. AfterHours only shows links that can actually reach you. If none can, it tells you so instead of giving you a dead link.
 
 ## What works today
 
-Everything below is implemented and covered by automated tests that run two or three real Chrome instances against the real server. See [docs/ROADMAP.md](docs/ROADMAP.md) for the full, honest status.
+Everything below is implemented and covered by automated tests that run two or three real Chrome instances (and the real desktop app) against the real server. See [docs/ROADMAP.md](docs/ROADMAP.md) for the full, honest status.
 
 - **Private rooms.** Invite links use 128-bit random IDs. Rooms can have a password, a waiting room with approve/deny, room locking, kick, host transfer and automatic host handover. A dropped connection rejoins as the same person within 30 seconds. Rooms can be temporary or persistent.
 - **Voice and video.** Peer-to-peer WebRTC in a full mesh, using Opus audio. There are five voice profiles (natural, strong noise suppression, music, low bandwidth, studio), plus push-to-talk, mute/deafen, per-person volume, speaker selection, speaking indicators, device switching and mirror preview.
@@ -21,6 +47,7 @@ Everything below is implemented and covered by automated tests that run two or t
 - **Local films.** *Watch in sync*: everyone opens their own copy, verified by a SHA-256 fingerprint, and nothing is uploaded. *Stream a file*: only you need it, and it is sent as a screen share. Subtitles (.srt/.vtt) are supported.
 - **Chat.** Replies, editing, deletion, reactions, pins, @mentions, search, typing indicators and unread badges. Links are not previewed, to protect privacy.
 - **Rooms that feel like rooms.** Cinema, Lounge, Gaming, Face-to-face and Minimal layouts, ambient light from what's playing, floating emoji reactions, audio ducking while friends talk, and keyboard shortcuts.
+- **Shared browser (Windows app).** Paste any link and AfterHours opens it in a built-in browser that friends watch live, with sound. You can let friends click, scroll and type in it. Nothing else on your computer is reachable. Sites that use DRM (Netflix, Prime Video, Disney+, Hotstar and similar) show a black picture by design, and AfterHours does not try to get around that.
 - **Installable PWA.** Includes iOS safe-area support and a reduced-effects mode for older hardware.
 
 ## Architecture in one picture
@@ -36,9 +63,9 @@ Everything below is implemented and covered by automated tests that run two or t
  Other browsers ◀──────────────▶ coturn TURN relay (optional, same VPS)
 ```
 
-Vercel hosts the static/edge frontend only. Long-lived WebSockets and media never touch Vercel functions. Details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+In the Windows app and the server package, the website and the signalling server are one process on your machine. In the hosted version, Vercel hosts the static/edge frontend only. Long-lived WebSockets and media never touch Vercel functions. Details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Run it locally
+## Build and run it yourself
 
 Requirements: Node 20+.
 
@@ -52,15 +79,31 @@ npm run dev            # server on :8787, web on :3000
 
 Open http://localhost:3000, create a room, then open the invite link in a second browser profile.
 
+Windows app and server package:
+
+```bash
+npm run build:static                 # the web app as static files (apps/web/out)
+npm run desktop:install && npm run desktop:build
+npm --prefix apps/desktop start      # run the desktop app
+npm --prefix apps/desktop run dist:win   # Windows installer + portable zips (on Windows)
+npm run build -w @afterhours/server && npm run package:server   # release/AfterHours-Server-*.zip
+```
+
 ## Test
 
 ```bash
 npm run typecheck
 npm test               # server unit tests (rooms, auth, host controls, queue, chat)
-npm run build && npm run test:e2e   # multi-browser WebRTC tests with fake devices
+NEXT_PUBLIC_SIGNAL_URL=http://localhost:8787 npm run build && npx playwright test --project hosted
+npm run build:static && npx playwright test --project standalone
+xvfb-run -a npx playwright test --project desktop   # the real Electron app (Linux CI)
 ```
 
-## Deploy
+What has and hasn't been tested is listed in [docs/ROADMAP.md](docs/ROADMAP.md#test-matrix).
+
+## Hosting the web version
+
+You don't need any of this to use the Windows app. It's for running a public website version.
 
 1. **Frontend → Vercel.** Import the repo, set the root directory to `apps/web`, and set `NEXT_PUBLIC_SIGNAL_URL=https://signal.yourdomain`.
 2. **Signalling and TURN → any small VPS.** Run `deploy/docker-compose.yml` behind Caddy or nginx for TLS. Set `ALLOWED_ORIGINS` to your Vercel URL.
@@ -72,6 +115,8 @@ npm run build && npm run test:e2e   # multi-browser WebRTC tests with fake devic
 - Media is encrypted in transit (DTLS-SRTP) and flows peer-to-peer. When it's relayed through TURN, the relay can't decrypt it, but **AfterHours does not claim end-to-end encryption**, because that hasn't been independently verified for every path. See [SECURITY.md](SECURITY.md).
 - The server keeps chat and room state in memory. Persistent rooms store settings only (and a scrypt password hash), never media or messages.
 - Nothing is recorded. Recording isn't implemented.
+- Your settings, name and room history live on your device. *Settings → Privacy* exports, imports or deletes them. There is no telemetry.
+- Release builds contain no keys, passwords or private server addresses. With no server configured, the app uses its own.
 
 ## Platform notes
 
@@ -79,7 +124,7 @@ npm run build && npm run test:e2e   # multi-browser WebRTC tests with fake devic
 - **Firefox:** everything except tab/system audio in screen share.
 - **Safari (macOS):** voice, video, watching, chat. Screen sharing works, but without system audio, and "Stream a file" is unavailable.
 - **iPhone/iPad:** add it to the Home Screen from Safari. iOS browsers can't share a screen. Watching other people's shares works. A native ReplayKit app needs Apple signing; see [docs/IOS.md](docs/IOS.md).
-- **Windows desktop app:** planned (Tauri). See the roadmap.
+- **Windows app:** everything in Chrome/Edge plus the room server, LAN discovery, internet invites, the shared browser, a window/screen picker with computer sound, tray, notifications and `afterhours://` links.
 
 ## Bandwidth
 

@@ -1,6 +1,6 @@
 "use client";
 import type { ClientMsg, ServerMsg } from "@afterhours/protocol";
-import { SIGNAL_WS } from "./config";
+import { signalWs } from "./config";
 
 type Listener = (msg: ServerMsg) => void;
 export type SignalStatus = "connecting" | "open" | "reconnecting" | "closed";
@@ -26,7 +26,7 @@ export class SignalClient {
 
   connect() {
     this.stopped = false;
-    const ws = new WebSocket(SIGNAL_WS);
+    const ws = new WebSocket(signalWs());
     this.ws = ws;
     ws.onopen = () => {
       this.attempt = 0;

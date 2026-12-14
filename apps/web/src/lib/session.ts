@@ -1,6 +1,6 @@
 "use client";
 import type { ChatMessage, MediaSource, PeerInfo, PlaybackState, QueueItem, RoomSettings, ServerMsg, StreamKind } from "@afterhours/protocol";
-import { SIGNAL_URL } from "./config";
+import { signalUrl } from "./config";
 import { Mesh, type LinkStats } from "./rtc";
 import { SignalClient, type SignalStatus } from "./signal";
 import {
@@ -18,6 +18,8 @@ import {
   type ShareMode,
 } from "./media";
 import { getPrefs, rememberRoom } from "./prefs";
+import { desktop } from "./desktop";
+import type { RemoteInput } from "@afterhours/protocol";
 
 export interface Reaction {
   key: number;
@@ -52,7 +54,9 @@ export interface SessionState {
   mic: boolean;
   cam: boolean;
   deafened: boolean;
-  screen: { stream: MediaStream; preset: ScreenPreset; mode: ShareMode; fromFile?: boolean } | null;
+  screen: { stream: MediaStream; preset: ScreenPreset; mode: ShareMode; fromFile?: boolean; browser?: boolean } | null;
+  /** Host lets friends click/scroll/type in the shared browser */
+  browserControl: boolean;
   camStream: MediaStream | null;
   speaking: Record<string, boolean>;
   reactions: Reaction[];
@@ -81,6 +85,7 @@ const initial = (): SessionState => ({
   cam: false,
   deafened: false,
   screen: null,
+  browserControl: false,
   camStream: null,
   speaking: {},
   reactions: [],
@@ -141,6 +146,7 @@ export class Session {
       t: "join",
       roomId: opts.roomId,
       name: opts.name,
+      avatar: getPrefs().avatar || undefined,
       password: opts.password || undefined,
       hostKey: opts.hostKey,
       resumeToken: this.resumeToken,
@@ -174,6 +180,17 @@ export class Session {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((l) => l());
   }
+  /** Native notification when the window isn't visible (desktop app, or a browser that already granted it). */
+  notify(text: string) {
+    try {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {
+        new Notification(this.state.settings?.name ?? "AfterHours", { body: text, silent: false });
+      }
+    } catch {
+      /* notifications unavailable */
+    }
+  }
+
   toast(text: string, tone: Toast["tone"] = "info") {
     const t = { key: ++this.seq, text, tone };
     this.set({ toasts: [...this.state.toasts, t].slice(-4) });
@@ -221,7 +238,13 @@ export class Session {
     };
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", this.leave);
+    const d = desktop();
+    if (d) {
+      this.offTray = d.onTray((a) => a === "toggle-mic" && this.toggleMic());
+      if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+    }
   }
+  private offTray?: () => void;
 
   leave = () => {
     if (this.state.phase === "left") return;
@@ -232,6 +255,9 @@ export class Session {
 
   /** Release every device and connection. */
   destroy() {
+    this.offTray?.();
+    desktop()?.setRoomState({ inRoom: false });
+    if (this.state.screen?.browser) desktop()?.browser({ action: "close" });
     clearInterval(this.meterTimer);
     clearInterval(this.selfLevelTimer);
     clearInterval(this.statsTimer);
@@ -275,6 +301,7 @@ export class Session {
           for (const p of m.peers) if (p.id !== m.you && p.connected) this.mesh.ensure(p.id);
         });
         this.announceMedia();
+        desktop()?.setRoomState({ inRoom: true, inviteUrl: undefined });
         return;
       }
       case "waiting":
@@ -290,6 +317,7 @@ export class Session {
         this.set({ peers: { ...this.state.peers, [m.peer.id]: m.peer } });
         this.mesh.ensure(m.peer.id);
         this.toast(`${m.peer.name} joined`);
+        this.notify(`${m.peer.name} joined the room`);
         return;
       case "peer-update": {
         const prev = this.state.peers[m.peer.id];
@@ -320,11 +348,24 @@ export class Session {
         this.set({ settings: m.settings });
         return;
       case "waiting-list":
-        if (m.waiting.length > this.state.waitingList.length) this.toast(`${m.waiting.at(-1)!.name} is waiting to join`);
+        if (m.waiting.length > this.state.waitingList.length) {
+          this.toast(`${m.waiting.at(-1)!.name} is waiting to join`);
+          this.notify(`${m.waiting.at(-1)!.name} is waiting to join`);
+        }
         this.set({ waitingList: m.waiting });
         return;
-      case "chat":
+      case "chat": {
+        const me = this.state.peers[this.state.selfId]?.name;
+        if (!m.message.system && m.message.from !== this.state.selfId && (!this.chatOpen || document.visibilityState === "hidden")) {
+          if (me && new RegExp(`@${me.split(/\s/)[0]}`, "i").test(m.message.text)) this.notify(`${m.message.fromName} mentioned you: ${m.message.text.slice(0, 80)}`);
+          else if (document.visibilityState === "hidden") this.notify(`${m.message.fromName}: ${m.message.text.slice(0, 80)}`);
+        }
         this.set({ chat: [...this.state.chat, m.message].slice(-300), unread: this.chatOpen || m.message.system ? this.state.unread : this.state.unread + 1 });
+        return;
+      }
+      case "remote-input":
+        // A friend clicked/typed on the browser we share. Only applied while we allow it.
+        if (this.state.screen?.browser && this.state.browserControl) desktop()?.remoteInput(m.input);
         return;
       case "chat-update":
         this.set({ chat: this.state.chat.map((c) => (c.id === m.message.id ? m.message : c)) });
@@ -356,7 +397,7 @@ export class Session {
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 4000);
-      const r = await fetch(`${SIGNAL_URL}/ice?token=${encodeURIComponent(this.resumeToken ?? "")}`, { signal: ctrl.signal });
+      const r = await fetch(`${signalUrl()}/ice?token=${encodeURIComponent(this.resumeToken ?? "")}`, { signal: ctrl.signal });
       clearTimeout(t);
       if (r.ok) servers = (await r.json()).iceServers;
     } catch {
@@ -381,7 +422,14 @@ export class Session {
   }
 
   private announceMedia() {
-    this.signal.send({ t: "media", mic: this.state.mic, cam: this.state.cam, screen: !!this.state.screen, streams: this.streamsMap() });
+    this.signal.send({
+      t: "media",
+      mic: this.state.mic,
+      cam: this.state.cam,
+      screen: !!this.state.screen,
+      streams: this.streamsMap(),
+      browserControl: !!this.state.screen?.browser && this.state.browserControl,
+    });
   }
 
   private publishCamStream() {
@@ -488,9 +536,11 @@ export class Session {
     this.publishCamStream();
   }
 
-  async startScreen(preset: ScreenPreset, mode: ShareMode, audio: boolean, existing?: MediaStream) {
+  async startScreen(preset: ScreenPreset, mode: ShareMode, audio: boolean, existing?: MediaStream, browser = false) {
     let stream: MediaStream;
     try {
+      // In the desktop app the next capture request is answered with the shared browser itself.
+      if (browser) await desktop()?.browser({ action: "capture-next" });
       stream = existing ?? (await getScreen(preset, mode, audio));
     } catch (e: any) {
       if (e?.name !== "NotAllowedError" && e?.name !== "AbortError") this.toast("Screen sharing isn't available here.", "error");
@@ -500,7 +550,7 @@ export class Session {
     const video = stream.getVideoTracks()[0];
     if (!video) return;
     video.addEventListener("ended", () => this.stopScreen());
-    this.set({ screen: { stream, preset, mode, fromFile: !!existing } });
+    this.set({ screen: { stream, preset, mode, fromFile: !!existing, browser } });
     await this.applyScreen(preset, mode);
     const a = stream.getAudioTracks()[0];
     this.mesh.setLocal("screenAudio", a ? { track: a, stream, maxBitrate: 128_000 } : null);
@@ -547,8 +597,17 @@ export class Session {
     if (!s.fromFile) stopStream(s.stream);
     this.mesh.setLocal("screenVideo", null);
     this.mesh.setLocal("screenAudio", null);
-    this.set({ screen: null });
+    this.set({ screen: null, browserControl: false });
     if (announce) this.announceMedia();
+  }
+
+  setBrowserControl(on: boolean) {
+    this.set({ browserControl: on });
+    this.announceMedia();
+  }
+
+  sendRemoteInput(to: string, input: RemoteInput) {
+    this.signal.send({ t: "remote-input", to, input });
   }
 
   /* ---------------- audio meters ---------------- */

@@ -12,6 +12,8 @@ import { Player } from "./Player";
 import { LAYOUTS, Settings } from "./Settings";
 import { RemoteAudio, VideoTile, type TileModel } from "./Tiles";
 import { ZoomBar } from "./ZoomBar";
+import { SourcePicker } from "./SourcePicker";
+import { RemoteControlLayer } from "./SharedBrowser";
 
 /** Width of the chat column beside the video in Zoom view (desktop/tablet). */
 const ZOOM_PANEL = 372;
@@ -131,7 +133,7 @@ export function RoomView({ session }: { session: Session }) {
     if (layout === "lounge" && !isMobile) setPanelRaw((p) => p ?? "chat");
   }, [layout, isMobile]);
 
-  const inviteUrl = typeof window !== "undefined" ? `${location.origin}/r/${session.opts.roomId}` : "";
+  const inviteUrl = session.opts.roomId; // InviteCard builds only links that can reach this room
   const compactTiles = layout === "gaming" || layout === "cinema" || layout === "minimal";
 
   /* ---------- ambient light ---------- */
@@ -225,6 +227,7 @@ export function RoomView({ session }: { session: Session }) {
                         <div className="relative size-full">
                           <VideoTile tile={stageTile} speaking={false} session={session} version={s.streamsVersion} pinned={!!pinned} onPin={() => setPinned(pinned ? null : stageTile.key)} link={s.links[stageTile.peer.id]} />
                           {stageTile.self && s.screen?.fromFile && <FileStreamControls stream={s.screen.stream} />}
+                          {!stageTile.self && stageTile.kind === "screen" && stageTile.peer.browserControl && <RemoteControlLayer session={session} peerId={stageTile.peer.id} />}
                           <button onClick={toggleZoom} className="mat-thin absolute bottom-3 right-3 grid size-9 place-items-center rounded-xl" aria-label={zoom ? "Exit zoom" : "Zoom: full screen with chat"}>
                             <Icon name={zoom ? "shrink" : "expand"} size={17} />
                           </button>
@@ -354,6 +357,7 @@ export function RoomView({ session }: { session: Session }) {
         </div>
       )}
 
+      <SourcePicker />
       <Toasts session={session} />
       <AnimatePresence>{settingsOpen && <Settings session={session} onClose={() => setSettingsOpen(false)} />}</AnimatePresence>
     </div>

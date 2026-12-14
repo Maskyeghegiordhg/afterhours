@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { RoomPreview } from "@afterhours/protocol";
-import { SIGNAL_URL } from "@/lib/config";
+import { adoptServerFromLink, signalUrl } from "@/lib/config";
 import { Session, type JoinOptions } from "@/lib/session";
 import { useSession } from "@/lib/hooks";
 import { getRecentRooms } from "@/lib/prefs";
@@ -15,7 +15,10 @@ const RoomView = dynamic(() => import("./RoomView").then((m) => m.RoomView), { s
 
 type Load = { state: "loading" } | { state: "ok"; preview: RoomPreview } | { state: "error"; kind: ErrorKind };
 
-export function RoomEntry({ roomId }: { roomId: string }) {
+export function RoomEntry({ roomId: routeId }: { roomId: string }) {
+  // In the static build every room is served by the "_" page, so trust the address bar.
+  useState(() => adoptServerFromLink());
+  const [roomId] = useState(() => (typeof window !== "undefined" ? location.pathname.match(/^\/r\/([\w-]{1,64})/)?.[1] : undefined) ?? routeId);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [session, setSession] = useState<Session | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -23,7 +26,7 @@ export function RoomEntry({ roomId }: { roomId: string }) {
 
   useEffect(() => {
     if (!/^[\w-]{8,64}$/.test(roomId)) return setLoad({ state: "error", kind: "not_found" });
-    fetch(`${SIGNAL_URL}/rooms/${roomId}`)
+    fetch(`${signalUrl()}/rooms/${roomId}`)
       .then(async (r) => {
         if (r.status === 404) return setLoad({ state: "error", kind: "not_found" });
         if (!r.ok) return setLoad({ state: "error", kind: "network" });
@@ -89,7 +92,7 @@ function SessionGate({
   }, [phase, error, onBadPassword]);
 
   if (phase === "error" && error && error.code !== "bad_password") {
-    const kind = (["not_found", "full", "locked", "rejected", "kicked", "expired"] as const).includes(error.code as any) ? (error.code as ErrorKind) : "network";
+    const kind = (["not_found", "full", "locked", "rejected", "kicked", "expired", "host_closed"] as const).includes(error.code as any) ? (error.code as ErrorKind) : "network";
     return <ErrorScreen kind={kind} message={error.message} />;
   }
   if (phase === "left")

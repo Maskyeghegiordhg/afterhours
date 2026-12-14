@@ -23,6 +23,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <head>
+        {/* Runtime server settings injected by the AfterHours server that served this page. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/ah-config.js" />
+      </head>
       <body className="atmosphere grain font-sans">
         <Effects />
         {children}

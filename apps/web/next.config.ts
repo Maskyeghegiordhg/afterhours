@@ -12,7 +12,8 @@ const csp = [
   "img-src 'self' data: blob: https://i.ytimg.com https://*.ytimg.com",
   "media-src 'self' blob:",
   "font-src 'self'",
-  `connect-src 'self' ${signal} ${signalWs}`,
+  // the default server, plus any custom server a user points the app at
+  `connect-src 'self' ${signal} ${signalWs} https: wss:`,
   "frame-src https://www.youtube-nocookie.com https://www.youtube.com",
   "worker-src 'self'",
   "object-src 'none'",
@@ -21,11 +22,19 @@ const csp = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+// AH_STATIC=1 builds a static export that the AfterHours server (desktop app / self-hosted) serves itself.
+const isStatic = process.env.AH_STATIC === "1";
+
 const config: NextConfig = {
   reactStrictMode: true,
+  ...(isStatic ? { output: "export" as const, trailingSlash: true, images: { unoptimized: true } } : {}),
   transpilePackages: ["@afterhours/protocol"],
   poweredByHeader: false,
-  async headers() {
+  // Static exports get the same headers from the AfterHours server instead.
+  ...(isStatic ? {} : { headers }),
+};
+
+async function headers() {
     return [
       {
         source: "/:path*",
@@ -39,7 +48,6 @@ const config: NextConfig = {
         ],
       },
     ];
-  },
-};
+}
 
 export default config;

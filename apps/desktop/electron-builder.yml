@@ -1,0 +1,50 @@
+# AfterHours desktop packaging (electron-builder).
+# Windows builds run on GitHub Actions (windows-latest); see .github/workflows/release.yml.
+appId: app.afterhours.desktop
+productName: AfterHours
+copyright: Copyright © 2026 AfterHours contributors
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - package.json
+asar: true
+# cloudflared (for "Invite over the internet") is downloaded into resources/bin by CI when present.
+extraResources:
+  - from: resources
+    to: .
+    filter: ["**/*"]
+protocols:
+  - name: AfterHours invite
+    schemes: [afterhours]
+
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+    - target: zip
+      arch: [x64, arm64]
+  artifactName: AfterHours-Windows-${arch}-${version}.${ext}
+  # Unsigned unless WIN_CSC_LINK / CSC_LINK secrets are provided (see docs/WINDOWS.md).
+  signAndEditExecutable: true
+
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: AfterHours
+  runAfterFinish: true
+  # Keep the user's settings and rooms when uninstalling unless they choose otherwise.
+  deleteAppDataOnUninstall: false
+  artifactName: AfterHours-Windows-${arch}-Setup-${version}.${ext}
+
+linux:
+  icon: build/icon.png
+  category: AudioVideo
+  target: [AppImage]
+  artifactName: AfterHours-Linux-${arch}-${version}.${ext}
+
+publish: null
