@@ -38,10 +38,7 @@ test("one server process: create, join by room code, see each other", async ({ b
   await b.getByRole("button", { name: "Join room" }).click();
   await expect(b.getByTestId("dock")).toBeVisible({ timeout: 15_000 });
 
-  for (const p of [a, b])
-    await expect
-      .poll(() => p.evaluate(() => document.querySelector<HTMLVideoElement>('[data-testid="tile-camera-remote"] video')?.videoWidth ?? 0), { timeout: 20_000 })
-      .toBeGreaterThan(0);
+  for (const p of [a, b]) await expectRemoteVideo(p);
 
   // /j/CODE short links redirect to the room; unknown codes go home with a notice.
   const c = await (await browser.newContext()).newPage();
@@ -50,3 +47,37 @@ test("one server process: create, join by room code, see each other", async ({ b
   await c.goto(`/j/ZZZ-ZZZ`);
   await expect(c.getByText("didn't match a room")).toBeVisible();
 });
+
+/** Wait until a remote camera tile actually renders decoded frames. */
+async function expectRemoteVideo(page: Page) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const v = document.querySelector<HTMLVideoElement>('[data-testid="tile-camera-remote"] video');
+          return v ? v.videoWidth : 0;
+        }),
+      { timeout: 20_000 },
+    )
+    .toBeGreaterThan(0)
+    .catch(async (e) => {
+      const dbg = await page.evaluate(() => {
+        const s = (window as any).__ahSession;
+        const st = s.state;
+        return {
+          links: st.links,
+          events: s.debug,
+          rtc: s.mesh.log.join(" | "),
+          peers: Object.values(st.peers).map((p: any) => ({ id: p.id, cam: p.cam, streams: p.streams })),
+          remote: Object.fromEntries(Object.entries(st.remote).map(([k, v]: any) => [k, Object.values(v).map((m: any) => ({ id: m.id, tracks: m.getTracks().map((t: any) => `${t.kind}:${t.readyState}:${t.muted}`) }))])),
+          pcs: [...s.mesh.links.values()].map((l: any) => ({ sig: l.pc.signalingState, ice: l.pc.iceConnectionState, tr: l.pc.getTransceivers().map((t: any) => `${t.mid}:${t.direction}:${t.currentDirection}:${t.receiver.track?.kind}`) })),
+        };
+      });
+      console.log("DEBUG", JSON.stringify(dbg, null, 1));
+      for (const other of page.context().browser()!.contexts().flatMap((c) => c.pages())) {
+        if (other === page) continue;
+        console.log("OTHER", await other.evaluate(() => { const s = (window as any).__ahSession; return s ? s.mesh.log.join(" | ") + " ICE=" + [...s.mesh.links.values()].map((l: any) => l.pc.iceConnectionState + "/" + l.pc.signalingState) : "none"; }).catch(() => "err"));
+      }
+      throw e;
+    });
+}
