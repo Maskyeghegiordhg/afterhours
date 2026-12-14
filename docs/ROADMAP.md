@@ -107,7 +107,7 @@ Status as of 0.2.0. **Passed** means run and passing here. **Untested** means no
 | Firefox, Safari | Full room flow | Untested (Chromium only in CI) |
 | Performance | 3h soak, 4 GB RAM laptop | Blocked: needs hardware |
 
-No failing tests are known. One desktop run out of about eight flaked on a screen-tile poll; the next three runs passed.
+No test fails consistently. **Known flake:** in headless test containers, one of two browsers sometimes gathers no network (ICE) candidates, so the call never connects within the test's time limit. This happens in roughly a third of full multi-browser runs on a busy 2-core machine. It shows up as either side of the connection and in any project, and appears with both old and new connection code. It hasn't been seen on real devices, but that isn't proven. CI retries a failed browser test once and labels it *flaky*. Each failing test prints the connection log to make investigation possible.
 
 ## Windows code signing
 Code-signing the installer needs a certificate (roughly €70–300 a year). Without one, Windows SmartScreen will show a warning the first time it runs.

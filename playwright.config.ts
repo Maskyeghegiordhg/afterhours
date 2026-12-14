@@ -17,9 +17,11 @@ const chromeArgs = [
 export default defineConfig({
   testDir: "e2e",
   timeout: 90_000,
-  retries: 0,
+  // Multi-browser WebRTC tests occasionally stall in headless containers (one browser gathers no
+  // ICE candidates). CI retries once; Playwright still reports such a test as "flaky".
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["list"], ["github"]] : [["list"]],
   workers: 1,
-  reporter: [["list"]],
   use: {
     viewport: { width: 1440, height: 900 },
     permissions: ["camera", "microphone"],
