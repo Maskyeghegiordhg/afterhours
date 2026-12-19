@@ -22,6 +22,8 @@ const server = await startAfterHours({
   turnSecret: env.TURN_SECRET,
   cfTurnKeyId: env.CF_TURN_KEY_ID,
   cfTurnKeyToken: env.CF_TURN_KEY_TOKEN,
+  meteredTurnDomain: env.METERED_TURN_DOMAIN,
+  meteredTurnApiKey: env.METERED_TURN_API_KEY,
   youtubeApiKey: env.YOUTUBE_API_KEY,
   // Serve the bundled web app when present (server package / Docker), so one process is a complete AfterHours.
   webDir: env.WEB_DIR || undefined,

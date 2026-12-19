@@ -33,6 +33,9 @@ export interface AfterHoursConfig {
   turnSecret?: string;
   cfTurnKeyId?: string;
   cfTurnKeyToken?: string;
+  /** Metered / Open Relay TURN: your app's domain (e.g. "yourapp.metered.live") and API key. Free tier needs no card. */
+  meteredTurnDomain?: string;
+  meteredTurnApiKey?: string;
   youtubeApiKey?: string;
   /** Directory with the static web app export; when set the server also serves the UI. */
   webDir?: string;
@@ -271,7 +274,26 @@ export async function startAfterHours(cfg: AfterHoursConfig): Promise<AfterHours
       return null;
     }
   }
-  const hasTurn = () => (!!cfg.turnUrls?.length && !!cfg.turnSecret) || (!!cfg.cfTurnKeyId && !!cfg.cfTurnKeyToken);
+  let meteredCache: { servers: IceServer[]; until: number } | null = null;
+  async function meteredIce(): Promise<IceServer[] | null> {
+    if (meteredCache && meteredCache.until > Date.now()) return meteredCache.servers;
+    try {
+      const domain = cfg.meteredTurnDomain!.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+      const r = await fetch(`https://${domain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(cfg.meteredTurnApiKey!)}`, {
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!r.ok) throw new Error(`metered turn ${r.status}`);
+      const list = (await r.json()) as { urls: string | string[]; username?: string; credential?: string }[];
+      const servers = list.filter((s) => s.username).map((s) => ({ urls: Array.isArray(s.urls) ? s.urls : [s.urls], username: s.username, credential: s.credential }));
+      meteredCache = { servers, until: Date.now() + 2 * 3600_000 };
+      return servers;
+    } catch (e) {
+      log(`could not get Metered TURN credentials: ${(e as Error).message}`);
+      return null;
+    }
+  }
+  const hasTurn = () =>
+    (!!cfg.turnUrls?.length && !!cfg.turnSecret) || (!!cfg.cfTurnKeyId && !!cfg.cfTurnKeyToken) || (!!cfg.meteredTurnDomain && !!cfg.meteredTurnApiKey);
 
   async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const p = url.pathname;
@@ -329,6 +351,9 @@ export async function startAfterHours(cfg: AfterHoursConfig): Promise<AfterHours
       else if (cfg.cfTurnKeyId && cfg.cfTurnKeyToken) {
         const cf = await cloudflareIce();
         if (cf) iceServers.push(...cf);
+      } else if (cfg.meteredTurnDomain && cfg.meteredTurnApiKey) {
+        const m = await meteredIce();
+        if (m) iceServers.push(...m);
       }
       json(res, 200, { iceServers });
       return true;
