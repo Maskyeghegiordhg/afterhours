@@ -61,7 +61,7 @@ export function audioConstraints(profile: AudioProfile, deviceId?: string): Medi
 /* Screen-share presets and optimisation profiles                     */
 /* ------------------------------------------------------------------ */
 
-export type ScreenPreset = "480p30" | "720p30" | "720p60" | "1080p30" | "1080p60" | "1440p60" | "2160p60";
+export type ScreenPreset = "480p30" | "720p30" | "720p60" | "1080p30" | "1080p60" | "1440p60" | "2160p30" | "2160p60";
 export type ShareMode = "movie" | "gaming" | "presentation" | "low";
 
 export const SCREEN_PRESETS: Record<ScreenPreset, { label: string; width: number; height: number; fps: number; kbps: number }> = {
@@ -71,6 +71,7 @@ export const SCREEN_PRESETS: Record<ScreenPreset, { label: string; width: number
   "1080p30": { label: "1080p · 30", width: 1920, height: 1080, fps: 30, kbps: 4_500 },
   "1080p60": { label: "1080p · 60", width: 1920, height: 1080, fps: 60, kbps: 8_000 },
   "1440p60": { label: "1440p · 60", width: 2560, height: 1440, fps: 60, kbps: 14_000 },
+  "2160p30": { label: "4K · 30", width: 3840, height: 2160, fps: 30, kbps: 16_000 },
   "2160p60": { label: "4K · 60", width: 3840, height: 2160, fps: 60, kbps: 25_000 },
 };
 

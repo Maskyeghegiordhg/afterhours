@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ReactionEmojis } from "@afterhours/protocol";
 import { Icon, type IconName } from "../Icon";
 import { useLevel, usePrefs, useSession } from "@/lib/hooks";
+import { setPrefs } from "@/lib/prefs";
 import { capabilities, SCREEN_PRESETS, SHARE_MODES, type ScreenPreset, type ShareMode } from "@/lib/media";
 import type { Session } from "@/lib/session";
 
@@ -95,8 +96,11 @@ export function Dock({ session, panel, setPanel, openSettings, compact }: {
   const prefs = usePrefs();
   const [shareOpen, setShareOpen] = useState(false);
   const [reactOpen, setReactOpen] = useState(false);
-  const [preset, setPreset] = useState<ScreenPreset>("1080p30");
-  const [mode, setMode] = useState<ShareMode>("movie");
+  // Remembered per device; starts at 4K 60 (the browser captures at most the screen's own resolution).
+  const preset: ScreenPreset = prefs.screenPreset in SCREEN_PRESETS ? prefs.screenPreset : "2160p60";
+  const mode: ShareMode = prefs.shareMode in SHARE_MODES ? prefs.shareMode : "movie";
+  const setPreset = (screenPreset: ScreenPreset) => setPrefs({ screenPreset });
+  const setMode = (shareMode: ShareMode) => setPrefs({ shareMode });
   const [audio, setAudio] = useState(true);
   const caps = capabilities();
 

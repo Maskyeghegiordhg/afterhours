@@ -1,5 +1,6 @@
 "use client";
 /** Local, per-device preferences. Nothing here leaves the browser. */
+import type { ScreenPreset, ShareMode } from "./media";
 
 export type AudioProfile = "natural" | "strong" | "music" | "low" | "studio";
 export type Layout = "cinema" | "lounge" | "gaming" | "face" | "minimal";
@@ -24,6 +25,9 @@ export interface Prefs {
   /** Desktop: announce "AfterHours is running here" on the local network */
   discoverable: boolean;
   connection: "auto" | "local" | "internet" | "custom";
+  /** Last screen-share quality and mode the user picked */
+  screenPreset: ScreenPreset;
+  shareMode: ShareMode;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -41,6 +45,8 @@ export const DEFAULT_PREFS: Prefs = {
   onboarded: false,
   discoverable: true,
   connection: "auto",
+  screenPreset: "2160p60",
+  shareMode: "movie",
 };
 
 const KEY = "ah.prefs.v1";
