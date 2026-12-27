@@ -55,6 +55,9 @@ jobs:
       # Smoke test: the packaged x64 app starts, serves the app and answers /health.
       - shell: pwsh
         run: |
+          foreach ($asar in Get-ChildItem apps/desktop/release/*/resources/app.asar) {
+            if ($asar.Length -gt 50MB) { throw "$asar is $([int]($asar.Length / 1MB)) MB: something extra was packaged" }
+          }
           $env:AH_USER_DATA = "$env:RUNNER_TEMP\ah-smoke"
           $p = Start-Process -PassThru "apps/desktop/release/win-unpacked/AfterHours.exe"
           $ok = $false

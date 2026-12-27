@@ -9,6 +9,8 @@ directories:
 files:
   - dist/**
   - package.json
+  # Everything the app needs is bundled into dist/, so no packages belong in here.
+  - "!node_modules/**"
 asar: true
 # cloudflared (for "Invite over the internet") is downloaded into resources/bin by CI when present.
 extraResources:

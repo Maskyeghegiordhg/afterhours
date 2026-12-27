@@ -18,7 +18,7 @@
     "test": "npm run test -w @afterhours/server && node --import tsx --test apps/web/test/*.test.ts",
     "test:e2e": "playwright test --project hosted --project standalone",
     "build:static": "node scripts/build-static.mjs",
-    "desktop:install": "npm --prefix apps/desktop install",
+    "desktop:install": "cd apps/desktop && npm ci",
     "desktop:build": "npm --prefix apps/desktop run build",
     "package:server": "node scripts/package-server.mjs",
     "test:e2e:desktop": "playwright test --project desktop"
