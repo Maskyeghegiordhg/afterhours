@@ -77,8 +77,14 @@ export function Theatre3D({ video, seat = "middle", guests = [], backdrop = fals
 }
 
 function build(el: HTMLElement, backdrop: boolean) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, backdrop ? 1.25 : 1.75));
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: "high-performance",
+    // Without a real GPU the processor would have to draw this. Decoration isn't worth that; a seat someone asked for is.
+    failIfMajorPerformanceCaveat: backdrop,
+  });
+  let quality = Math.min(devicePixelRatio || 1, backdrop ? 1.25 : 1.75);
+  renderer.setPixelRatio(quality);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   el.appendChild(renderer.domElement);
   renderer.domElement.style.cssText = "display:block;width:100%;height:100%";
@@ -360,8 +366,26 @@ function build(el: HTMLElement, backdrop: boolean) {
     }
   }
 
+  // Slow graphics: draw fewer pixels first. The home page then settles on a still picture.
+  let frames = 0;
+  let since = 0;
+  function keepUp(now: number) {
+    if (!since || now - last > 1000) return void ((since = now), (frames = 0));
+    if (++frames < 40) return;
+    const average = (now - since) / frames;
+    since = now;
+    frames = 0;
+    if (average < 45) return;
+    if (quality > 0.6) {
+      quality = Math.max(0.6, quality * 0.65);
+      renderer.setPixelRatio(quality);
+      resize();
+    } else if (backdrop) renderer.setAnimationLoop(null);
+  }
+
   function frame(now: number) {
     if (!visible || document.hidden) return;
+    keepUp(now);
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const t = now / 1000;
