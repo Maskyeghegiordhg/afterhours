@@ -79,13 +79,15 @@ function useSync(adapter: Adapter | null, pb: PlaybackState, serverNow: () => nu
 /* Stage player                                                        */
 /* ------------------------------------------------------------------ */
 
-export function Player({ session, theatre, onTheatre, onFullscreen, fullscreen, onVideoEl }: {
+export function Player({ session, theatre, onTheatre, onFullscreen, fullscreen, onVideoEl, overlay }: {
   session: Session;
   theatre: boolean;
   onTheatre: () => void;
   onFullscreen: () => void;
   fullscreen: boolean;
   onVideoEl?: (el: HTMLVideoElement | null) => void;
+  /** Drawn over the picture but under the controls (the 3D cinema). */
+  overlay?: React.ReactNode;
 }) {
   const pb = useSession(session, (s) => s.playback)!;
   const speaking = useSession(session, (s) => s.speaking);
@@ -108,6 +110,7 @@ export function Player({ session, theatre, onTheatre, onFullscreen, fullscreen, 
     <div className="group/player relative size-full overflow-hidden bg-black" data-testid="player">
       {source?.kind === "youtube" && <YouTubeSurface key="yt" videoId={source.videoId} pb={pb} serverNow={serverNow} onAdapter={setAdapter} onEnded={() => session.ended()} session={session} />}
       {source?.kind === "local" && <LocalSurface key={source.fingerprint} source={source} pb={pb} serverNow={serverNow} onAdapter={setAdapter} onEnded={() => session.ended()} onVideoEl={onVideoEl} />}
+      {overlay}
       {source && (
         <Controls
           session={session}

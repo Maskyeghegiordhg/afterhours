@@ -30,7 +30,7 @@ export default defineConfig({
   },
   projects: [
     { name: "hosted", testMatch: /(room|share|zoom|wizard)\.spec\.ts/, use: { baseURL: "http://localhost:3000" } },
-    { name: "standalone", testMatch: /standalone\.spec\.ts/, use: { baseURL: "http://localhost:8790" } },
+    { name: "standalone", testMatch: /(standalone|library)\.spec\.ts/, use: { baseURL: "http://localhost:8790" } },
     { name: "desktop", testMatch: /desktop\.spec\.ts/ },
   ],
   webServer: [

@@ -1,6 +1,6 @@
 import { test, expect, _electron as electron } from "@playwright/test";
 import { createServer } from "node:http";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -161,4 +161,40 @@ test("shared browser sends the real page picture (no fake capture devices)", asy
   if (shots) await guest.screenshot({ path: `${shots}/desktop-real-capture.png` });
   await app.evaluate(({ app }) => app.quit());
   site.close();
+});
+
+test("desktop app: a film folder is read without a server or a prompt, and is still there after a restart", async () => {
+  const data = mkdtempSync(join(tmpdir(), "ah-desktop-"));
+  const launch = () =>
+    electron.launch({
+      executablePath: electronPath,
+      args: [".", "--no-sandbox"],
+      cwd: join(__dirname, "../apps/desktop"),
+      env: { ...process.env, AH_USER_DATA: data, AH_LAN_IPS: "127.0.0.1" },
+    });
+  const clip = readFileSync(join(__dirname, "fixtures/clip.webm")).toString("base64");
+  let app = await launch();
+  let page = await app.firstWindow();
+  await page.getByRole("button", { name: "Skip setup" }).click({ timeout: 15_000 });
+  await page.getByTestId("open-library").click();
+  await expect(page.getByTestId("library-empty")).toBeVisible();
+  await page.evaluate(async (b64) => {
+    const films = await (await navigator.storage.getDirectory()).getDirectoryHandle("Films", { create: true });
+    const w = await (await films.getFileHandle("Night.Train.2022.webm", { create: true })).createWritable();
+    await w.write(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+    await w.close();
+    (window as any).showDirectoryPicker = async () => films;
+  }, clip);
+  await page.getByRole("button", { name: "Choose a folder" }).click();
+  await expect(page.locator('[data-testid="film-card"] img')).toHaveCount(1, { timeout: 30_000 });
+  await app.evaluate(({ app }) => app.quit()).catch(() => {});
+  await app.close().catch(() => {});
+
+  app = await launch();
+  page = await app.firstWindow();
+  await page.getByTestId("open-library").click({ timeout: 15_000 });
+  await page.getByTestId("hero-play").click();
+  const v = page.locator('[data-testid="film-player"] video').first();
+  await expect.poll(() => v.evaluate((x: HTMLVideoElement) => x.currentTime), { timeout: 15_000 }).toBeGreaterThan(0.3);
+  await app.close();
 });

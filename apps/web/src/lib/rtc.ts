@@ -375,12 +375,12 @@ export class Mesh {
    * Remote speaking levels straight from the RTP receivers (0..1 linear amplitude).
    * No Web Audio involved, so nothing touches the microphone pipeline.
    */
-  remoteAudioLevels(): Record<string, number> {
+  remoteAudioLevels(skip?: Set<string>): Record<string, number> {
     const out: Record<string, number> = {};
     for (const [id, link] of this.links) {
       let max = 0;
       for (const r of link.pc.getReceivers()) {
-        if (r.track?.kind !== "audio" || typeof r.getSynchronizationSources !== "function") continue;
+        if (r.track?.kind !== "audio" || skip?.has(r.track.id) || typeof r.getSynchronizationSources !== "function") continue;
         for (const src of r.getSynchronizationSources()) if (typeof src.audioLevel === "number") max = Math.max(max, src.audioLevel);
       }
       out[id] = max;

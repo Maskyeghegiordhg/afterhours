@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 (2026-12-27)
+
+Your own cinema: AfterHours is now a film library and player as well as a place to watch together.
+
+- My films: choose a folder (or drop files) and get a poster library made from the films themselves, with search, series shelves and "Keep watching". Films play from where they are; nothing is copied or uploaded, and it works offline
+- Film player: resume, frame previews on the timeline, subtitles found automatically with size and delay controls, speed, volume up to 200%, night mode, picture in picture, light around the picture and full keyboard control
+- 3D cinema: watch from a seat in a hall lit by the film itself, alone or in a room, where friends sit in front of you
+- Watch with friends straight from the library: stream the film at its own resolution (up to 4K), or have everyone play their own copy
+- New home page set inside the cinema
+- Fixed: "Stream a file" was limited to 1080p at 30 fps
+- Fixed: stopping a streamed file left its sound playing on the host's device
+- Fixed: the host of a streamed file saw it in a small tile without its play and seek controls
+- Fixed: a streamed film's sound made its owner look as if they were talking
+
 ## 0.2.0 (2026-12-14)
 
 Standalone and self-hostable: AfterHours no longer depends on anyone's hosted servers.

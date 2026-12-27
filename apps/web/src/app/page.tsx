@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -11,7 +12,9 @@ import { desktop, type LanHost } from "@/lib/desktop";
 import { getPrefs } from "@/lib/prefs";
 import { SetupWizard } from "@/components/SetupWizard";
 import { forgetRoom, getRecentRooms, rememberRoom, type RecentRoom } from "@/lib/prefs";
-import { useReducedMotion } from "@/lib/hooks";
+import { usePrefs, useReducedMotion } from "@/lib/hooks";
+
+const Theatre3D = dynamic(() => import("@/components/Theatre3D").then((m) => m.Theatre3D), { ssr: false });
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -81,6 +84,7 @@ export default function Home() {
   const [lanCode, setLanCode] = useState("");
   const [update, setUpdate] = useState<{ version: string; url: string } | null>(null);
   const [remote, setRemote] = useState(false);
+  const effects = usePrefs().effects;
 
   useEffect(() => {
     setRecent(getRecentRooms());
@@ -189,6 +193,14 @@ export default function Home() {
           </motion.div>
         )}
       </AnimatePresence>
+      {/* The page is set inside a live 3D cinema; without WebGL or with reduced effects the plain backdrop stays. */}
+      {effects === "full" && (
+        <div className="fixed inset-0" aria-hidden="true">
+          <Theatre3D backdrop seat="back" className="absolute inset-0" />
+          <div className="absolute inset-0 bg-gradient-to-r from-ink-0/75 via-ink-0/10 to-ink-0/20" />
+          <div className="absolute inset-0 bg-gradient-to-t from-ink-0/80 via-transparent to-ink-0/30" />
+        </div>
+      )}
       <main className="relative z-10 mx-auto flex min-h-dvh max-w-6xl flex-col px-5 safe-t sm:px-8">
         <header className="flex items-center justify-between py-5">
           <div className="flex items-center gap-2.5">
@@ -200,6 +212,9 @@ export default function Home() {
               <span className={`size-1.5 rounded-full ${online === null ? "bg-fg-3" : online ? "bg-ok" : "bg-bad"}`} />
               {online === null ? "Checking" : online ? "Online" : "Server offline"}
             </span>
+            <Link href="/library" className="rounded-lg px-3 py-2 transition hover:bg-white/5 hover:text-fg">
+              My films
+            </Link>
             <Link href="/download" className="rounded-lg px-3 py-2 transition hover:bg-white/5 hover:text-fg">
               Download
             </Link>
@@ -208,19 +223,21 @@ export default function Home() {
 
         <section className="grid flex-1 items-center gap-12 py-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease, delay: intro ? 1.5 : 0.05 }}>
-            <p className="meta mb-5 text-accent">Private rooms · up to 8 friends</p>
             <h1 className="max-w-[14ch] text-[clamp(2.6rem,5.4vw,4.4rem)] font-semibold leading-[0.98] tracking-[-0.04em]">
               The screening room is open after hours.
             </h1>
-            <p className="mt-6 max-w-md text-[17px] leading-relaxed text-fg-2">
-              Watch YouTube or your own films in sync, share a screen in sharp detail, and talk like you're on the same sofa. No public servers to browse, no ads.
+            <p className="mt-6 max-w-md text-[17px] leading-relaxed text-fg/80">
+              Play the films on your own device in a cinema that's yours, then bring up to 8 friends in to watch, talk and share screens in 4K. Free, open source, no ads.
             </p>
-            <ul className="mt-10 grid max-w-md grid-cols-2 gap-x-6 gap-y-4 text-label text-fg-2">
+            <Link href="/library" className="btn-primary mt-8 px-6 py-3.5 text-[15px]" data-testid="open-library">
+              <Icon name="film" size={18} /> Open my films
+            </Link>
+            <ul className="mt-9 grid max-w-md grid-cols-2 gap-x-6 gap-y-4 text-label text-fg-2">
               {[
-                ["youtube", "Synced YouTube & queues"],
+                ["seats", "Sit in a 3D cinema"],
                 ["screen", "Screen share up to 4K60"],
-                ["mic", "Clear voice, noise suppression"],
-                ["lock", "Passwords & waiting rooms"],
+                ["youtube", "Synced YouTube & queues"],
+                ["leaf", "Your films work offline"],
               ].map(([icon, label]) => (
                 <li key={label} className="flex items-center gap-2.5">
                   <Icon name={icon as any} size={17} className="text-fg-3" />
