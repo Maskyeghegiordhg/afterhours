@@ -3,7 +3,7 @@ import { Icon, Logo } from "@/components/Icon";
 
 export const metadata = { title: "Download · AfterHours" };
 
-const REPO = process.env.NEXT_PUBLIC_GITHUB_REPO ?? "";
+const REPO = process.env.NEXT_PUBLIC_GITHUB_REPO ?? "Maskyeghegiordhg/afterhours";
 
 export default function Download() {
   return (

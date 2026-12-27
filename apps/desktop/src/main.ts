@@ -18,7 +18,7 @@ import { SharedBrowser } from "./sharedBrowser.ts";
 // Lets tests (and portable setups) keep data in a chosen folder.
 if (process.env.AH_USER_DATA) app.setPath("userData", process.env.AH_USER_DATA);
 const VERSION = app.getVersion();
-const UPDATE_REPO = process.env.AH_UPDATE_REPO ?? "";
+const UPDATE_REPO = process.env.AH_UPDATE_REPO || "Maskyeghegiordhg/afterhours";
 const PROTOCOL = "afterhours";
 
 let win: BrowserWindow | null = null;
