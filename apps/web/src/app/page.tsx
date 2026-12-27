@@ -85,6 +85,7 @@ export default function Home() {
   const [update, setUpdate] = useState<{ version: string; url: string } | null>(null);
   const [remote, setRemote] = useState(false);
   const effects = usePrefs().effects;
+  const [hall, setHall] = useState(true);
 
   useEffect(() => {
     setRecent(getRecentRooms());
@@ -194,9 +195,9 @@ export default function Home() {
         )}
       </AnimatePresence>
       {/* The page is set inside a live 3D cinema; without WebGL or with reduced effects the plain backdrop stays. */}
-      {effects === "full" && (
+      {effects === "full" && hall && (
         <div className="fixed inset-0" aria-hidden="true">
-          <Theatre3D backdrop seat="back" className="absolute inset-0" />
+          <Theatre3D backdrop seat="back" className="absolute inset-0" onFailed={() => setHall(false)} />
           <div className="absolute inset-0 bg-gradient-to-r from-ink-0/75 via-ink-0/10 to-ink-0/20" />
           <div className="absolute inset-0 bg-gradient-to-t from-ink-0/80 via-transparent to-ink-0/30" />
         </div>

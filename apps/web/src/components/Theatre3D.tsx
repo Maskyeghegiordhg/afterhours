@@ -83,6 +83,15 @@ function build(el: HTMLElement, backdrop: boolean) {
     // Without a real GPU the processor would have to draw this. Decoration isn't worth that; a seat someone asked for is.
     failIfMajorPerformanceCaveat: backdrop,
   });
+  // Chrome doesn't count its own software renderer as a caveat, so ask by name.
+  const gl = renderer.getContext();
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  if (backdrop && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpu)) {
+    renderer.dispose();
+    renderer.forceContextLoss();
+    throw new Error("software rendering");
+  }
   let quality = Math.min(devicePixelRatio || 1, backdrop ? 1.25 : 1.75);
   renderer.setPixelRatio(quality);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -370,8 +379,9 @@ function build(el: HTMLElement, backdrop: boolean) {
   let frames = 0;
   let since = 0;
   function keepUp(now: number) {
-    if (!since || now - last > 1000) return void ((since = now), (frames = 0));
-    if (++frames < 40) return;
+    if (!since || now - last > 2000) return void ((since = now), (frames = 0));
+    frames++;
+    if (now - since < 1500) return;
     const average = (now - since) / frames;
     since = now;
     frames = 0;
