@@ -313,7 +313,7 @@ export function PrivacyData() {
       </div>
       <div className="rounded-2xl bg-bad/[0.06] p-3 ring-1 ring-bad/20">
         <p className="text-label">Delete all local data</p>
-        <p className="text-[12px] text-fg-2">Removes your profile, preferences, rooms (and host keys) from this {desktop() ? "app" : "browser"}. Can't be undone.</p>
+        <p className="text-[12px] text-fg-2">Removes your profile, preferences, rooms (and host keys), film library and watch progress from this {desktop() ? "app" : "browser"}. Your film files stay. Can't be undone.</p>
         <button
           className={`mt-2 ${confirm ? "btn-danger" : "btn-ghost"} py-2`}
           onClick={async () => {
@@ -321,6 +321,7 @@ export function PrivacyData() {
             const { deleteAllLocalData } = await import("@/lib/prefs");
             setCustomServer(null);
             deleteAllLocalData();
+            await (await import("@/lib/library")).deleteLibrary();
             location.href = "/";
           }}
         >

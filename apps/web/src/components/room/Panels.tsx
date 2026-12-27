@@ -71,21 +71,13 @@ export function QueuePanel({ session }: { session: Session }) {
 
   async function syncFile(file: File) {
     setNote("Fingerprinting the file…");
-    const fingerprint = await fingerprintFile(file);
-    localFiles.set(fingerprint, URL.createObjectURL(file));
-    session.load({ kind: "local", fingerprint, fileName: file.name.slice(0, 200), size: file.size });
+    await playInSync(session, file);
     setNote("Friends will be asked to open the same file on their device.");
   }
 
   async function streamFile(file: File) {
-    const v = document.createElement("video");
-    v.src = URL.createObjectURL(file);
-    v.playsInline = true;
-    await v.play().catch(() => {});
-    const capture: MediaStream = (v as any).captureStream?.() ?? (v as any).mozCaptureStream?.();
-    if (!capture) return setNote("This browser can't stream files. Try Chrome, Edge or Firefox.");
-    fileStreams.set(capture.id, v);
-    session.startScreen("1080p30", "movie", true, capture);
+    const problem = await streamToRoom(session, file);
+    if (problem) return setNote(problem);
     setNote(`Streaming “${file.name}” to everyone. Controls are on your screen-share tile.`);
   }
 
@@ -205,6 +197,50 @@ export function QueuePanel({ session }: { session: Session }) {
       )}
     </div>
   );
+}
+
+/** Everyone opens their own copy; the room keeps them in step. */
+export async function playInSync(session: Session, file: File) {
+  const fingerprint = await fingerprintFile(file);
+  localFiles.set(fingerprint, URL.createObjectURL(file));
+  session.load({ kind: "local", fingerprint, fileName: file.name.slice(0, 200), size: file.size });
+}
+
+/** Send a local film to the room at its own resolution. Returns a message when it can't be done. */
+export async function streamToRoom(session: Session, file: File, startAt = 0, waitForHost = false): Promise<string | null> {
+  const v = document.createElement("video");
+  const url = URL.createObjectURL(file);
+  v.playsInline = true;
+  const failed = await new Promise<boolean>((resolve) => {
+    v.onloadeddata = () => resolve(!v.videoWidth);
+    v.onerror = () => resolve(true);
+    v.src = url;
+  });
+  const capture: MediaStream | undefined = failed ? undefined : ((v as any).captureStream?.() ?? (v as any).mozCaptureStream?.());
+  if (!capture) {
+    URL.revokeObjectURL(url);
+    return failed ? "This film's format can't be played here, so it can't be streamed." : "This browser can't stream files. Try Chrome, Edge or Firefox.";
+  }
+  if (startAt) v.currentTime = startAt;
+  await v.play().catch(() => {});
+  // Tracks appear once playback starts.
+  for (let i = 0; i < 40 && !capture.getVideoTracks().length; i++) await new Promise((r) => setTimeout(r, 50));
+  fileStreams.set(capture.id, v);
+  const h = Math.max(v.videoHeight, (v.videoWidth * 9) / 16);
+  await session.startScreen(h > 1500 ? "2160p60" : h > 1100 ? "1440p60" : h > 760 ? "1080p60" : "720p60", "movie", true, capture);
+  // From the library the film waits on its first picture until the host presses play.
+  if (waitForHost) v.pause();
+  // When the share stops, for whatever reason, the film must stop too (it plays aloud on this device).
+  const off = session.subscribe(() => {
+    if (session.getState().screen?.stream === capture) return;
+    off();
+    v.pause();
+    v.removeAttribute("src");
+    v.load();
+    fileStreams.delete(capture.id);
+    URL.revokeObjectURL(url);
+  });
+  return null;
 }
 
 /** Hidden <video> elements that feed "Stream a file" captures, keyed by stream id. */

@@ -632,7 +632,11 @@ export class Session {
   private tickMeters() {
     const now = performance.now();
     const levels: Record<string, number> = {};
-    for (const [pid, a] of Object.entries(this.mesh.remoteAudioLevels())) levels[pid] = amplitudeToMeter(a);
+    // A shared film's soundtrack isn't its owner talking.
+    const films = new Set<string>();
+    for (const [pid, streams] of Object.entries(this.state.remote))
+      for (const s of Object.values(streams)) if (this.state.peers[pid]?.streams[s.id] === "screen") s.getAudioTracks().forEach((t) => films.add(t.id));
+    for (const [pid, a] of Object.entries(this.mesh.remoteAudioLevels(films))) levels[pid] = amplitudeToMeter(a);
     if (this.state.selfId) levels[this.state.selfId] = this.state.mic ? this.selfLevel : 0;
     for (const [pid, l] of Object.entries(levels)) if (l > 0.28) this.speakingHold.set(pid, now);
     const speaking: Record<string, boolean> = {};

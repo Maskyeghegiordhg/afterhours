@@ -1,8 +1,12 @@
 # AfterHours
 
-A private screening room for small groups of friends. Watch YouTube, your own films or any website together, share a screen in high quality, and talk over clear voice and video. There are no accounts, no ads and no public rooms, and **you can run all of it yourself**: no one else's server, website or keys are needed.
+Your own cinema. Point AfterHours at a folder of films and they become a poster library that plays straight from your device, offline, from a seat in a 3D cinema if you like. Then invite friends to watch films, YouTube or any website together, share a screen in up to 4K, and talk over clear voice and video. There are no accounts, no ads and no public rooms, and **you can run all of it yourself**: no one else's server, website or keys are needed.
 
-![Cinema layout](docs/screenshots/cinema.png)
+![Home page, set inside the 3D cinema](docs/screenshots/landing.png)
+
+![A friend streaming a 4K film, watched from a seat in the 3D cinema](docs/screenshots/cinema-3d.png)
+
+![My films](docs/screenshots/library.png)
 
 | Invite friends | Shared browser, seen by a friend | Setup |
 |---|---|---|
@@ -40,11 +44,14 @@ Invites come as a link, an `afterhours://` app link, a short code like `K7P-2QX`
 
 Everything below is implemented and covered by automated tests that run two or three real Chrome instances (and the real desktop app) against the real server. See [docs/ROADMAP.md](docs/ROADMAP.md) for the full, honest status.
 
+- **My films.** Choose a folder or drop files in. Posters come from the films, series are grouped, and you carry on where you stopped. Nothing is copied or uploaded.
+- **Film player.** Frame previews on the timeline, automatic subtitles with size and delay, speed, volume up to 200%, night mode, picture in picture. Formats are whatever Chromium can decode: H.264, VP9 and AV1 video with AAC, MP3, Opus or FLAC sound. HEVC depends on the graphics card, and Dolby or DTS sound isn't supported.
+- **3D cinema.** A hall lit by the film itself. Pick a seat, look around, and in a room see your friends in the seats ahead.
 - **Private rooms.** Invite links use 128-bit random IDs. Rooms can have a password, a waiting room with approve/deny, room locking, kick, host transfer and automatic host handover. A dropped connection rejoins as the same person within 30 seconds. Rooms can be temporary or persistent.
 - **Voice and video.** Peer-to-peer WebRTC in a full mesh, using Opus audio. There are five voice profiles (natural, strong noise suppression, music, low bandwidth, studio), plus push-to-talk, mute/deafen, per-person volume, speaker selection, speaking indicators, device switching and mirror preview.
 - **Screen sharing.** Quality targets from 480p30 to 4K60, with Movie, Gaming, Presentation and Low-bandwidth profiles that set content hints, degradation preference, frame-rate caps and bitrate. You can change quality while sharing, and tab/system audio is shared where Chromium supports it. Codec choice prefers AV1 or VP9 only when the browser reports hardware-efficient encoding, otherwise H.264 or VP8. A live resolution/fps/codec readout is included.
 - **Synced YouTube.** Paste links, play now or queue them, vote on what plays next, drag to reorder, and turn autoplay on or off. Play, pause, seek and speed are shared, with drift correction and late joiners landing at the current position. Videos that can't be embedded get a graceful fallback. Playlist import and search are available with an optional API key. It uses the official IFrame API only: no ad or restriction bypass.
-- **Local films.** *Watch in sync*: everyone opens their own copy, verified by a SHA-256 fingerprint, and nothing is uploaded. *Stream a file*: only you need it, and it is sent as a screen share. Subtitles (.srt/.vtt) are supported.
+- **Local films together.** *Watch in sync*: everyone opens their own copy, verified by a SHA-256 fingerprint, and nothing is uploaded. *Stream a file*: only you need it, and it is sent as a screen share. Subtitles (.srt/.vtt) are supported.
 - **Chat.** Replies, editing, deletion, reactions, pins, @mentions, search, typing indicators and unread badges. Links are not previewed, to protect privacy.
 - **Rooms that feel like rooms.** Cinema, Lounge, Gaming, Face-to-face and Minimal layouts, ambient light from what's playing, floating emoji reactions, audio ducking while friends talk, and keyboard shortcuts.
 - **Shared browser (Windows app).** Paste any link and AfterHours opens it in a built-in browser that friends watch live, with sound. You can let friends click, scroll and type in it. Nothing else on your computer is reachable. Sites that use DRM (Netflix, Prime Video, Disney+, Hotstar and similar) show a black picture by design, and AfterHours does not try to get around that.

@@ -1,19 +1,24 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { Icon, Logo } from "../Icon";
-import { formatTime, useMediaQuery, usePrefs, useSession } from "@/lib/hooks";
+import { formatTime, hueFor, useMediaQuery, usePrefs, useSession } from "@/lib/hooks";
 import { setPrefs } from "@/lib/prefs";
+import { takeHandoff } from "@/lib/library";
+import { SEATS_UI, type SeatId } from "../library/seats";
 import type { Session } from "@/lib/session";
 import { Chat } from "./Chat";
 import { Dock, type PanelId } from "./Dock";
-import { PeoplePanel, QueuePanel, fileStreams } from "./Panels";
+import { PeoplePanel, QueuePanel, fileStreams, playInSync, streamToRoom } from "./Panels";
 import { Player } from "./Player";
 import { LAYOUTS, Settings } from "./Settings";
 import { RemoteAudio, VideoTile, type TileModel } from "./Tiles";
 import { ZoomBar } from "./ZoomBar";
 import { SourcePicker } from "./SourcePicker";
 import { RemoteControlLayer } from "./SharedBrowser";
+
+const Theatre3D = dynamic(() => import("../Theatre3D").then((m) => m.Theatre3D), { ssr: false });
 
 /** Width of the chat column beside the video in Zoom view (desktop/tablet). */
 const ZOOM_PANEL = 372;
@@ -34,7 +39,24 @@ export function RoomView({ session }: { session: Session }) {
   const usedRealFullscreen = useRef(false);
   const [volumes, setVolumes] = useState<Record<string, number>>({});
   const [stageVideo, setStageVideo] = useState<HTMLVideoElement | null>(null);
+  const [hall, setHall] = useState(false);
+  const [seat, setSeat] = useState<SeatId>("middle");
+  const [hallVideo, setHallVideo] = useState<HTMLVideoElement | null>(null);
   const root = useRef<HTMLDivElement>(null);
+
+  // A film picked in the library ("Watch with friends") starts as soon as its room opens.
+  useEffect(() => {
+    void takeHandoff(session.opts.roomId).then(async (h) => {
+      if (!h) return;
+      if (!h.file) return session.toast(`“${h.film.title}” has to be picked again. Open Watch and choose the file.`, "warn");
+      if (h.mode === "sync") {
+        await playInSync(session, h.file);
+        return session.pause(h.film.position ?? 0);
+      }
+      const problem = await streamToRoom(session, h.file, h.film.position, true);
+      if (problem) session.toast(problem, "error");
+    });
+  }, [session]);
 
   const s = useSession(session, (st) => st);
   const layout = prefs.layout;
@@ -65,7 +87,7 @@ export function RoomView({ session }: { session: Session }) {
   const pinnedTile = tiles.find((t) => t.key === pinned);
   // What owns the big stage: a pinned tile, the synced player, or a screen share.
   const stageTile: TileModel | null =
-    pinnedTile ?? (hasPlayer && layout !== "gaming" ? null : screenTiles.find((t) => !t.self) ?? (layout === "gaming" ? screenTiles[0] : undefined) ?? null);
+    pinnedTile ?? (hasPlayer && layout !== "gaming" ? null : screenTiles.find((t) => !t.self) ?? (layout === "gaming" || s.screen?.fromFile ? screenTiles[0] : undefined) ?? null);
   const stageIsPlayer = !stageTile && hasPlayer;
   const hasStage = layout !== "face" && (stageIsPlayer || !!stageTile);
   const sideTiles = tiles.filter((t) => t.key !== stageTile?.key);
@@ -132,6 +154,29 @@ export function RoomView({ session }: { session: Session }) {
   useEffect(() => {
     if (layout === "lounge" && !isMobile) setPanelRaw((p) => p ?? "chat");
   }, [layout, isMobile]);
+
+  /* ---------- 3D cinema: any real <video> on the stage becomes the big screen ---------- */
+  const canHall = hasStage && (stageIsPlayer ? !!stageVideo : !!stageTile?.hasVideo && stageTile.kind === "screen");
+  const inHall = hall && canHall;
+  useEffect(() => {
+    if (!inHall) return setHallVideo(null);
+    if (stageIsPlayer) return setHallVideo(stageVideo);
+    const find = () => setHallVideo(root.current?.querySelector<HTMLVideoElement>("[data-testid=stage] video") ?? null);
+    find();
+    const id = setInterval(find, 1000); // the element changes when someone restarts their share
+    return () => clearInterval(id);
+  }, [inHall, stageIsPlayer, stageVideo, stageTile?.key]);
+  const hallView = inHall && hallVideo && (
+    <Theatre3D
+      video={hallVideo}
+      seat={seat}
+      className="absolute inset-0"
+      guests={Object.values(s.peers)
+        .filter((p) => p.id !== s.selfId && p.connected)
+        .map((p) => ({ id: p.id, name: p.name, colour: `hsl(${hueFor(p.id)}, 80%, 68%)`, speaking: !!s.speaking[p.id] }))}
+      onFailed={() => (setHall(false), session.toast("3D isn't available on this device.", "warn"))}
+    />
+  );
 
   const inviteUrl = session.opts.roomId; // InviteCard builds only links that can reach this room
   const compactTiles = layout === "gaming" || layout === "cinema" || layout === "minimal";
@@ -221,11 +266,13 @@ export function RoomView({ session }: { session: Session }) {
                         fullscreen={zoom}
                         onFullscreen={toggleZoom}
                         onVideoEl={setStageVideo}
+                        overlay={hallView}
                       />
                     ) : (
                       stageTile && (
                         <div className="relative size-full">
                           <VideoTile tile={stageTile} speaking={false} session={session} version={s.streamsVersion} pinned={!!pinned} onPin={() => setPinned(pinned ? null : stageTile.key)} link={s.links[stageTile.peer.id]} />
+                          {hallView}
                           {stageTile.self && s.screen?.fromFile && <FileStreamControls stream={s.screen.stream} />}
                           {!stageTile.self && stageTile.kind === "screen" && stageTile.peer.browserControl && <RemoteControlLayer session={session} peerId={stageTile.peer.id} />}
                           <button onClick={toggleZoom} className="mat-thin absolute bottom-3 right-3 grid size-9 place-items-center rounded-xl" aria-label={zoom ? "Exit zoom" : "Zoom: full screen with chat"}>
@@ -234,6 +281,24 @@ export function RoomView({ session }: { session: Session }) {
                           <StreamQuality session={session} tile={stageTile} />
                         </div>
                       )
+                    )}
+                    {canHall && (
+                      <div className="absolute left-3 top-3 flex items-center gap-1">
+                        <button
+                          onClick={() => setHall(!inHall)}
+                          aria-pressed={inHall}
+                          className={`mat-thin flex h-9 items-center gap-2 rounded-xl px-3 text-label transition ${inHall ? "!bg-accent text-ink-0" : "text-fg hover:!bg-white/10"}`}
+                          data-testid="room-hall"
+                        >
+                          <Icon name="seats" size={17} /> {inHall ? "Leave cinema" : "Cinema seats"}
+                        </button>
+                        {inHall &&
+                          SEATS_UI.map((x) => (
+                            <button key={x.id} onClick={() => setSeat(x.id)} aria-pressed={seat === x.id} className={`mat-thin hidden h-9 rounded-xl px-3 text-label md:block ${seat === x.id ? "text-fg !bg-white/15" : "text-fg-2 hover:text-fg"}`}>
+                              {x.label}
+                            </button>
+                          ))}
+                      </div>
                     )}
                     <Reactions session={session} />
                   </div>
@@ -433,7 +498,7 @@ function StreamQuality({ session, tile }: { session: Session; tile: TileModel })
   const info = tile.self ? undefined : (v as any);
   if (!info?.height) return null;
   return (
-    <span className="mat-thin stat absolute left-3 top-3 rounded-lg px-2 py-1">
+    <span className="mat-thin stat absolute bottom-3 left-3 rounded-lg px-2 py-1">
       {info.height}p · {Math.round(info.fps ?? 0)}fps{info.codec ? ` · ${info.codec}` : ""}
     </span>
   );
@@ -448,6 +513,12 @@ function FileStreamControls({ stream }: { stream: MediaStream }) {
   }, []);
   if (!v) return null;
   return (
+    <>
+    {v.paused && !v.ended && (
+      <button onClick={() => void v.play()} className="btn-primary absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 px-6 py-3.5 text-[15px] shadow-2xl" data-testid="stream-start">
+        <Icon name="play" size={18} /> {v.currentTime < 2 ? "Start when everyone's here" : "Carry on"}
+      </button>
+    )}
     <div className="mat-regular absolute inset-x-3 bottom-14 flex items-center gap-3 rounded-2xl px-3 py-2">
       <button onClick={() => (v.paused ? v.play() : v.pause())} className="grid size-8 place-items-center rounded-full hover:bg-white/10" aria-label="Play or pause stream">
         <Icon name={v.paused ? "play" : "pause"} size={16} />
@@ -467,6 +538,7 @@ function FileStreamControls({ stream }: { stream: MediaStream }) {
         {formatTime(v.currentTime)} / {formatTime(v.duration)}
       </span>
     </div>
+    </>
   );
 }
 

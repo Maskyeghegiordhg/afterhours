@@ -1,7 +1,7 @@
 {
   "name": "@afterhours/desktop",
   "productName": "AfterHours",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "AfterHours desktop app: private rooms to watch, talk and share with friends, with its own built-in room server.",
   "author": "AfterHours contributors",

@@ -36,7 +36,11 @@ Legend: `[x]` done and verified · `[~]` partially done (see note) · `[ ]` not 
 - [x] Local file "stream from my device" via `captureStream()` (Chrome, Edge, Firefox)
 - [x] Subtitles (.srt converted to .vtt)
 - [ ] Temporary uploads with expiry (needs object storage such as Cloudflare R2; deliberately off by default)
-- [ ] Frame-preview thumbnails on the timeline, audio-track selection (browser support is very limited)
+- [x] Film library: folders or single files read in place, posters from the film, series grouping, search, resume *(e2e-tested, also in the desktop app across a restart)*
+- [x] Film player with frame previews on the timeline, automatic subtitles, volume boost, night mode *(e2e-tested)*
+- [x] 3D cinema for the library player and for shares and local films in rooms *(e2e: picture reaches the hall; YouTube can't be drawn in 3D)*
+- [ ] Dolby (AC-3/E-AC-3) and DTS sound, and HEVC without a supporting graphics card: Chromium can't decode them, so the player says so
+- [ ] Audio-track selection (browser support is very limited)
 
 ## Phase 4: Interface and motion
 - [x] Landing with a skippable once-per-session intro, dashboard of recent/favourite rooms, server status
@@ -84,7 +88,7 @@ Legend: `[x]` done and verified · `[~]` partially done (see note) · `[ ]` not 
 
 ## Test matrix
 
-Status as of 0.2.0. **Passed** means run and passing here. **Untested** means not run yet. **Blocked** means it can't be run in the build environment and needs real hardware or network.
+Status as of 0.3.0. **Passed** means run and passing here. **Untested** means not run yet. **Blocked** means it can't be run in the build environment and needs real hardware or network.
 
 | Area | What | Status |
 |---|---|---|
@@ -93,6 +97,8 @@ Status as of 0.2.0. **Passed** means run and passing here. **Untested** means no
 | Server package | Unzips and runs with `start.sh`; serves app, `/health`, rooms | Passed (Linux) |
 | Server package | `start.cmd` on Windows, Docker image | Untested |
 | Web, hosted | Two/three-browser room, invalid invite, password, screen share, mobile waiting room, landing, setup, zoom view (8) | Passed (Chromium) |
+| Film library | Folder, posters, unsupported file, search, playback, subtitles, frame preview, boost, resume; party from the library with 3D cinema | Passed (Chromium) |
+| Film library | The operating system's real folder dialog (tests answer it with a folder of their own); Firefox and Safari | Untested |
 | Web, standalone | One process; join by code; `/j/CODE`; missing-room notice | Passed |
 | Desktop app | Setup skip, room, invite card (LAN + app link + fingerprint), friend joins over LAN HTTPS with two-way video, shared browser seen by friend, friend's click reaches the page, host quit ends room for friend | Passed (Electron on Linux, 3 runs in a row) |
 | Desktop app | Shared browser sends the real page picture (pixel check) | Passed |

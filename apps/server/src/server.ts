@@ -17,7 +17,7 @@ import { ClientMsg, CreateRoomBody, normaliseCode, type ServerMsg, type ServedCo
 import { Room, type Conn, type StoredRoom } from "./room.ts";
 import { KeyedRateLimiter, RateLimiter, secureId, turnCredentials, verifyToken } from "./security.ts";
 
-export const SERVER_VERSION = "0.2.0";
+export const SERVER_VERSION = "0.3.0";
 
 export interface AfterHoursConfig {
   port: number;

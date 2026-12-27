@@ -255,8 +255,21 @@ function setupSession() {
     callback(-3);
   });
   const allowed = new Set(["media", "display-capture", "notifications", "fullscreen", "clipboard-sanitized-write", "speaker-selection"]);
-  ses.setPermissionRequestHandler((wc, permission, cb) => cb(allowed.has(permission) && isTrustedOrigin(wc.getURL())));
-  ses.setPermissionCheckHandler((_wc, permission, origin) => allowed.has(permission) && isTrustedOrigin(origin));
+  // The film library reads folders the person picked in the system dialog: read-only, and only for
+  // the UI this app serves itself, never for a friend's AfterHours opened in the same window.
+  const isLocal = (url?: string) => {
+    try {
+      return !!url && new URL(url).origin === localOrigin;
+    } catch {
+      return false;
+    }
+  };
+  const readsFilms = (permission: string, url: string | undefined, details: unknown) =>
+    permission === "fileSystem" && isLocal(url) && (details as { fileAccessType?: string }).fileAccessType !== "writable";
+  ses.setPermissionRequestHandler((wc, permission, cb, details) =>
+    cb(readsFilms(permission, details.requestingUrl, details) || (allowed.has(permission) && isTrustedOrigin(wc.getURL()))),
+  );
+  ses.setPermissionCheckHandler((_wc, permission, origin, details) => readsFilms(permission, origin, details) || (allowed.has(permission) && isTrustedOrigin(origin)));
 
   ses.setDisplayMediaRequestHandler(async (_request, callback) => {
     // "Share a browser": capture exactly that browser's picture and sound.

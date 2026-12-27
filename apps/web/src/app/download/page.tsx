@@ -27,8 +27,7 @@ export default function Download() {
 
         <Platform icon="windows" title="Windows" status={REPO ? "Download" : "Build from source"} href={REPO ? `https://github.com/${REPO}/releases/latest` : undefined}>
           <p>
-            A native desktop wrapper (Tauri) that adds tray integration, native notifications, window and system-audio capture and auto-updates. Installers are published to GitHub Releases by the release workflow once desktop packaging is
-            complete. See <code className="font-mono text-[13px]">docs/ROADMAP.md</code> for status.
+            The full app: your film library, the 3D cinema and rooms hosted on your own PC, so nothing depends on this website. It also shares computer sound, finds friends on the same Wi-Fi and can open any website to watch together.
           </p>
         </Platform>
 

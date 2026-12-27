@@ -8,7 +8,7 @@ import type { ServedConfig } from "@afterhours/protocol";
  *   4. this page's own origin.
  */
 const BUILD_DEFAULT = (process.env.NEXT_PUBLIC_SIGNAL_URL ?? "").replace(/\/$/, "");
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION = "0.3.0";
 const CUSTOM_KEY = "ah.server";
 
 declare global {
