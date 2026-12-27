@@ -17,7 +17,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test -w @afterhours/server && node --import tsx --test apps/web/test/*.test.ts",
     "test:e2e": "playwright test --project hosted --project standalone",
-    "build:static": "AH_STATIC=1 npm run build -w @afterhours/web",
+    "build:static": "node scripts/build-static.mjs",
     "desktop:install": "npm --prefix apps/desktop install",
     "desktop:build": "npm --prefix apps/desktop run build",
     "package:server": "node scripts/package-server.mjs",

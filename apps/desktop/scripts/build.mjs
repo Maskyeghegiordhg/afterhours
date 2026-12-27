@@ -15,7 +15,7 @@ await build({ entryPoints: [join(root, "src/preload.ts")], bundle: true, platfor
 
 // The static web app (built with AH_STATIC=1) becomes the app's UI.
 const webOut = join(root, "../web/out");
-if (!existsSync(webOut)) throw new Error("Build the web app first: AH_STATIC=1 npm run build -w @afterhours/web");
+if (!existsSync(webOut)) throw new Error("Build the web app first: npm run build:static");
 rmSync(join(root, "dist/web"), { recursive: true, force: true });
 mkdirSync(join(root, "dist"), { recursive: true });
 cpSync(webOut, join(root, "dist/web"), { recursive: true });
